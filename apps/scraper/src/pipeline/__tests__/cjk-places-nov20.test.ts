@@ -40,6 +40,19 @@ describe('places in Chinese, Japanese and Korean', () => {
     expect(cjkPlaces('Typhoon nears Tokyo')).toEqual([])
   })
 
+  // Dec 5, 2026: People's Daily's provincial channels (the headline reader) name their capitals and large cities
+  it('read the provincial capitals and large cities of mainland China, but not a boast, an outlet to the sea or 5G', () => {
+    expect(cjkPlaces('全省冬季农业生产现场会在济南召开')).toEqual(['Jinan'])
+    expect(cjkPlaces('乌鲁木齐至喀什高铁开通运营')).toEqual(['Urumqi'])
+    expect(cjkPlaces('哈爾濱冰雪大世界開園')).toEqual(['Harbin'])
+    expect(cjkPlaces('海口美兰机场新增国际航线')).toEqual(['Haikou'])
+    expect(cjkPlaces('打通西部陆海新通道出海口')).toEqual([])
+    expect(cjkPlaces('他曾夸下海口')).toEqual([])
+    expect(cjkPlaces('5G赋能万物大连接')).toEqual([])
+    expect(cjkPlaces('大连港集装箱吞吐量创新高')).toEqual(['Dalian'])
+    expect(cjkPlaces('李长春同志生平')).toEqual([])
+  })
+
   it('name each place as the start-up repair keeps it', () => {
     for (const name of CJK_PLACE_NAMES) expect(refinePlace(name, 1)?.name, name).toBe(name)
   })

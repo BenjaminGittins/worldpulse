@@ -96,7 +96,7 @@ vi.mock('../lib/long-query', () => ({
 }))
 
 import Fastify from 'fastify'
-import { registerPublicInsightRoutes, siteFrom, CHOKEPOINT_NAMES } from '../routes/public-insights'
+import { registerPublicInsightRoutes, siteFrom, siteBackwards, CHOKEPOINT_NAMES } from '../routes/public-insights'
 import { CHOKEPOINTS } from '../lib/chokepoints'
 
 async function app() {
@@ -307,7 +307,10 @@ describe('GET /api/v1/public/topics and /outlet-reports', () => {
     expect(data.reports[0]).toMatchObject({ id: 'o', country: 'SD', storyId: 's' })
     // round 5 (outlet_profile, outlet_compare): its verified count, topics and places, from the same scan
     expect(data).toMatchObject({ verified: 12, topics: [{ topic: 'conflict', reports: 20 }, { topic: 'geopolitics', reports: 11 }], places: [{ country: 'SD', reports: 18 }] })
-    expect(calls[0]!.bindings).toEqual([3, 'cnn.com', '%.cnn.com'])
+    // Dec 7, 2026: the website read backwards first, one range of idx_signals_site_rev, then the exact test
+    expect(calls[0]!.bindings).toEqual([3, 'moc.nnc%', 'cnn.com', '%.cnn.com'])
+    expect(calls[0]!.sql).toMatch(/reverse\(lower\(regexp_replace\(split_part\(original_urls\[1\], '\/', 3\), '\^www\\\.', ''\)\)\) LIKE \?/)
+    expect(siteBackwards('bbc.co.uk')).toBe('ku.oc.cbb')
     expect((await get('/api/v1/public/outlet-reports?site=not a site')).statusCode).toBe(400)
     expect(siteFrom('lemonde.fr')).toBe('lemonde.fr')
     expect(siteFrom('localhost')).toBeNull()

@@ -383,9 +383,19 @@ export function siteFrom(input: string): string | null {
   return /^(?=.{3,120}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : null
 }
 
+/** "bbc.co.uk" → "ku.oc.cbb": the start every name of the site and its subdomains shares when read backwards (LIKE's
+ *  own characters escaped, though siteFrom lets none through) */
+export function siteBackwards(site: string): string {
+  return [...site].reverse().join('').replace(/[\\%_]/g, ch => `\\${ch}`)
+}
+
 async function outletReports(site: string, days: number): Promise<{ total: number; verified: number; topics: Array<{ topic: string; reports: number }>; places: Array<{ country: string; reports: number }>; reports: OutletReport[] }> {
   // one scan of the outlet's reports (mine is read four times, so Postgres keeps it): the newest 20, the totals, its
-  // topics and the countries its reports are placed in
+  // topics and the countries its reports are placed in.
+  // The reports are found by the website read backwards (Dec 7, 2026): "bbc.co.uk" and its subdomains are all the
+  // names that start with "ku.oc.cbb", one range of idx_signals_site_rev (made by scripts/server-deploy.sh, step 1a4);
+  // the exact test after it drops a look-alike such as "xbbc.co.uk". Before, every report of the window was read to
+  // work out its website: 14 s a call (32 calls between 3:35 and 4:09 PM ET, 17% of the database's time).
   const result = await longQuery(TOOL_QUERY_SECONDS, trx => trx.raw(
     `WITH mine AS (
        SELECT id::text AS id, title, status::text AS status, severity::text AS severity, category::text AS topic,
@@ -394,6 +404,7 @@ async function outletReports(site: string, days: number): Promise<{ total: numbe
         WHERE created_at > NOW() - make_interval(days => ?)
           AND status IN ('verified', 'pending')
           AND original_urls[1] IS NOT NULL
+          AND reverse(${SITE_OF}) LIKE ?
           AND (${SITE_OF} = ? OR ${SITE_OF} LIKE ?)
      )
      SELECT *, count(*) OVER () AS total, count(*) FILTER (WHERE status = 'verified') OVER () AS verified_total,
@@ -401,7 +412,7 @@ async function outletReports(site: string, days: number): Promise<{ total: numbe
                FROM (SELECT topic, count(*) AS n FROM mine GROUP BY topic ORDER BY n DESC LIMIT 8) t) AS topics,
             (SELECT json_agg(json_build_object('country', c.country_code, 'reports', c.n) ORDER BY c.n DESC)
                FROM (SELECT country_code, count(*) AS n FROM mine WHERE country_code IS NOT NULL GROUP BY 1 ORDER BY n DESC LIMIT 6) c) AS places
-       FROM mine ORDER BY created_at DESC LIMIT 20`, [days, site, `%.${site}`]) as unknown as Promise<unknown>)
+       FROM mine ORDER BY created_at DESC LIMIT 20`, [days, `${siteBackwards(site)}%`, site, `%.${site}`]) as unknown as Promise<unknown>)
   const rows = rowsOf(result)
   const list = <T>(v: unknown): T[] => (Array.isArray(v) ? v as T[] : typeof v === 'string' ? JSON.parse(v) as T[] : [])
   return {

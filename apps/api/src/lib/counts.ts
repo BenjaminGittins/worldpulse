@@ -29,7 +29,7 @@ export const MAP_LAYERS = [
   'country-risk', 'conflict', 'commodities', 'economy', 'price-moves', 'travel', 'under-reported',
   'protests', 'outbreaks', 'displacement', 'displaced', 'outages', 'cable-landings', 'ai-dc', 'nuclear', 'bases',
   'spaceports', 'satellites', 'shipping-news', 'airports', 'ports', 'power', 'storms', 'aurora', 'disaster-maps',
-  'clouds',
+  'clouds', 'tv',
 ] as const
 
 /**
@@ -44,14 +44,18 @@ export const MAP_LAYERS = [
  *   map.sat         a satellite opened (its pop-up, flat or in 3D)
  *   map.follow      a plane, ship or satellite followed
  *   map.follow-sat  a satellite followed
+ * and since Dec 7, 2026, the live TV news channels:
+ *   map.tv          a channel's live stream played
  */
-export const MAP_EVENTS = ['visit', 'dot', 'dots', 'story', 'crisis', 'tilt', 'sat', 'follow', 'follow-sat'] as const
+export const MAP_EVENTS = ['visit', 'dot', 'dots', 'story', 'crisis', 'tilt', 'sat', 'follow', 'follow-sat', 'tv'] as const
 
 /**
  * What a story's page counts (Dec 1, 2026):
- *   story.passes  the satellite passes over its place opened
+ *   story.passes       the satellite passes over its place opened
+ * and since Dec 7, 2026:
+ *   story.sat-compare  its place's satellite pictures before and after opened
  */
-export const STORY_EVENTS = ['passes'] as const
+export const STORY_EVENTS = ['passes', 'sat-compare'] as const
 
 export const COUNT_NAMES: ReadonlySet<string> = new Set([
   ...SHARE_PAGES.flatMap(p => [`share.copy.${p}`, `share.picture.${p}`]),

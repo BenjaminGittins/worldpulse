@@ -41,6 +41,8 @@ export type LayerKey =
   | 'under-reported'
   /** Weather satellites: the whole Earth's clouds, hourly (Dec 1, 2026; lib/map-clouds.ts) */
   | 'clouds'
+  /** Live TV news channels at their home cities (Dec 7, 2026; lib/map-tv.ts) */
+  | 'tv'
 
 export interface MapPermalinkState {
   /** Center latitude */

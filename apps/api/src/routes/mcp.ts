@@ -748,13 +748,17 @@ export const TOOLS: Tool[] = [
       if (status === 404) throw new ToolError('No story or report with that id')
       if (status !== 200) throw new Error(`story answered ${status}`)
       const d = (body.data ?? {}) as {
-        storyId?: string; size?: number; outlets?: number; outletsAll?: number; firstReportAt?: string | null; outletNames?: string[]; verifiedAt?: string | null
+        storyId?: string; lead?: { id: string; title: string } | null; size?: number; outlets?: number; outletsAll?: number; firstReportAt?: string | null; outletNames?: string[]; verifiedAt?: string | null
         country?: string | null; outletCountries?: number; localOutlets?: number; localOutletNames?: string[]
         outletInfo?: Array<{ site: string; name: string | null; kind: string; country: string | null; stateMedia: boolean }>
-        signals?: Array<{ id: string; title: string; status: string; outlet: string; url: string | null; createdAt: string | null; locationName: string | null }>
+        signals?: Array<{ id: string; title: string; status: string; outlet: string; url: string | null; createdAt: string | null; locationName: string | null; language?: string | null }>
       }
       const reports = d.signals ?? []
-      const first = reports[0]
+      // Its headline: the story list's (the story page's lead, leadOrderSql), so the tools give one story one headline;
+      // else its first report in English, else its first (Dec 5, 2026: the first English report of the Fort Hood story,
+      // from Dec 2, said the execution was derailed the night it was carried out)
+      const english = reports.find(r => r.language === 'en') ?? reports[0]
+      const first = d.lead ? { id: d.lead.id, title: d.lead.title } : english
       const lines = reports.map(r => `- ${r.createdAt ? r.createdAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''} · ${r.outlet || 'unknown outlet'} · ${r.title}${r.url ? `\n  ${r.url}` : ''}`)
       // Where its outlets are from (Nov 8, 2026): "Outlets from 36 countries · 2 from Poland (Defence24, Notes from Poland)"
       const reach = [

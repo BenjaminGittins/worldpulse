@@ -23,7 +23,7 @@ import {
   Map as MapIcon, Moon, Satellite, Globe2, LocateFixed, Layers as LayersIcon,
   Flame, History, Swords, Crosshair, RadioTower, Anchor, Plane, Ship, Activity, ShieldAlert, Video, List as ListIcon,
   SunMoon, Compass, Megaphone, Biohazard, Tent, WifiOff, Cable, Server, Atom, Rocket, Shield, Orbit, Wheat, Landmark, TrendingUp,
-  PlaneLanding, Container, Factory, CloudLightning, Sparkles, ScanSearch, Luggage, EyeOff, Cloud,
+  PlaneLanding, Container, Factory, CloudLightning, Sparkles, ScanSearch, Luggage, EyeOff, Cloud, Tv,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { LayersPanel, activeLayerCount, type MapLayerGroup } from '@/components/map/LayersPanel'
@@ -54,6 +54,7 @@ import { toHotspot, hotspotPlace, type Hotspot } from '@/lib/hotspots'
 import { isMapNews, mapPointsFor } from '@/lib/map-news'
 import { ensureMapIcon, MAP_ICON } from '@/lib/map-icons'
 import { cameraPopupHtml, startCameraPicture, type CameraFeed } from '@/lib/map-cameras'
+import { TV_CHANNELS, tvPopupHtml, startTvPlayer, type TvPopupProps } from '@/lib/map-tv'
 import { useLivePlanes } from '@/components/map/useLivePlanes'
 import { useLiveShips } from '@/components/map/useLiveShips'
 import { useTraffic3D } from '@/components/map/useTraffic3D'
@@ -534,6 +535,9 @@ function MapView({ embed = false }: { embed?: boolean }) {
   const [showCameras, setShowCameras] = useState(false)
   const [cameraCount, setCameraCount] = useState(0)
 
+  // ── Live TV news channels (Dec 7, 2026; lib/map-tv.ts) ────────────────────────
+  const [showTv, setShowTv] = useState(false)
+
   // Incremented on map moveend so hotspot labels re-position
   const [mapMoveCount, setMapMoveCount] = useState(0)
 
@@ -696,7 +700,7 @@ function MapView({ embed = false }: { embed?: boolean }) {
       [showCameras, 'cameras'], [navalMode, 'naval'], [threatMode, 'threats'], [jammingMode, 'jamming'],
       [hazardsMode, 'hazards'], [satelliteMode, 'sat'], [countryRiskMode, 'country-risk'], [conflictMode, 'conflict'],
       [commodityMode, 'commodities'], [economyMode, 'economy'], [priceMovesMode, 'price-moves'], [travelMode, 'travel'],
-      [underMode, 'under-reported'], [cloudsMode, 'clouds'],
+      [underMode, 'under-reported'], [cloudsMode, 'clouds'], [showTv, 'tv'],
       ...OVERLAY_KEYS.map(k => [overlayOn[k], k] as [boolean, LayerKey]),
     ]
     activeLayerKeysRef.current = on.filter(([isOn]) => isOn).map(([, key]) => key)
@@ -704,7 +708,7 @@ function MapView({ embed = false }: { embed?: boolean }) {
     if (!bare) for (const key of activeLayerKeysRef.current) { const name = layerCount(key); if (name) countOnce(name) }
     updateHash()
   }, [heatmapMode, timelineActive, showAircraft, showShips, showCameras, navalMode, threatMode, jammingMode,
-      hazardsMode, satelliteMode, countryRiskMode, conflictMode, commodityMode, economyMode, priceMovesMode, travelMode, underMode, cloudsMode, overlayOn, updateHash, bare])
+      hazardsMode, satelliteMode, countryRiskMode, conflictMode, commodityMode, economyMode, priceMovesMode, travelMode, underMode, cloudsMode, showTv, overlayOn, updateHash, bare])
 
   // A shared link opens with its layers and basemap (M10). Applied after the first
   // render: the server can't see the #hash, so doing it in useState broke hydration
@@ -731,6 +735,7 @@ function MapView({ embed = false }: { embed?: boolean }) {
     if (has('price-moves'))  setPriceMovesMode(true)
     if (has('travel'))       setTravelMode(true)
     if (has('under-reported')) setUnderMode(true)
+    if (has('tv'))           setShowTv(true)
     const linked = OVERLAY_KEYS.filter(k => has(k))
     if (linked.length) setOverlayOn(o => ({ ...o, ...Object.fromEntries(linked.map(k => [k, true])) }))
     if (link.timelineRange) { setTimelineRange(link.timelineRange); setTimelineActive(true) }
@@ -1983,6 +1988,140 @@ function MapView({ embed = false }: { embed?: boolean }) {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCameras, mapReady])
+
+  // ── Live TV news channels (Dec 7, 2026) ────────────────────────────────────────
+  // Official round-the-clock news streams at their home cities (lib/map-tv.ts). The list is part of the page, so the
+  // layer asks nothing of our server; a stream loads from YouTube only when the reader presses play in its pop-up,
+  // and stops when the pop-up closes. Counted (lib/counts.ts): the layer turned on, and each stream played.
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    const TV_SOURCE   = 'tv-layer'
+    const TV_CLUSTERS = 'tv-clusters'
+    const TV_COUNT    = 'tv-cluster-count'
+    const TV_LAYER    = 'tv-symbols'
+    // (typed this way so the checker doesn't take it for always null: it is set in the click handler)
+    let stopPlayer = null as (() => void) | null
+
+    const removeLayer = () => {
+      try {
+        offLayer(map, TV_LAYER)
+        offLayer(map, TV_CLUSTERS)
+        for (const layer of [TV_LAYER, TV_COUNT, TV_CLUSTERS]) {
+          if (map.getLayer(layer)) map.removeLayer(layer)
+        }
+        if (map.getSource(TV_SOURCE)) map.removeSource(TV_SOURCE)
+      } catch { /* ignore */ }
+    }
+
+    const addLayer = async () => {
+      try {
+        const currentMap = mapRef.current
+        if (!currentMap || !styleUsable(currentMap) || currentMap.getSource(TV_SOURCE)) return
+        await ensureMapIcon(currentMap, MAP_ICON.tv)
+        if (currentMap.getSource(TV_SOURCE)) return
+        const features = TV_CHANNELS.map(c => ({
+          type:       'Feature' as const,
+          geometry:   { type: 'Point' as const, coordinates: [c.lng, c.lat] },
+          properties: { id: c.id, name: c.name, city: c.city, country: c.country, language: c.language, youtube: c.youtube },
+        }))
+        currentMap.addSource(TV_SOURCE, {
+          type:           'geojson',
+          data:           { type: 'FeatureCollection', features },
+          cluster:        true,
+          clusterMaxZoom: 9,
+          clusterRadius:  30,
+        })
+        // A city's channels as one rose disc with the count, until zoomed in (New York has three)
+        currentMap.addLayer({
+          id:     TV_CLUSTERS,
+          type:   'circle',
+          source: TV_SOURCE,
+          filter: ['has', 'point_count'],
+          paint:  {
+            'circle-color':        'rgba(225,29,72,0.88)',
+            'circle-radius':       12,
+            'circle-stroke-width': 2,
+            'circle-stroke-color': 'rgba(251,113,133,0.55)',
+          },
+        })
+        currentMap.addLayer({
+          id:     TV_COUNT,
+          type:   'symbol',
+          source: TV_SOURCE,
+          filter: ['has', 'point_count'],
+          layout: {
+            'text-field':            '{point_count_abbreviated}',
+            'text-font':             FONT_BOLD,
+            'text-size':             10,
+            'text-allow-overlap':    true,
+            'text-ignore-placement': true,
+          },
+          paint: { 'text-color': '#fff1f2' },
+        })
+        currentMap.addLayer({
+          id:     TV_LAYER,
+          type:   'symbol',
+          source: TV_SOURCE,
+          filter: ['!', ['has', 'point_count']],
+          layout: {
+            'icon-image':            MAP_ICON.tv.id,
+            'icon-size':             ['interpolate', ['linear'], ['zoom'], 2, 0.8, 8, 1],
+            'icon-allow-overlap':    true,
+            'icon-ignore-placement': true,
+          },
+        })
+
+        for (const layer of [TV_CLUSTERS, TV_LAYER]) {
+          onLayer(currentMap, 'mouseenter', layer, () => { currentMap.getCanvas().style.cursor = 'pointer' })
+          onLayer(currentMap, 'mouseleave', layer, () => { currentMap.getCanvas().style.cursor = '' })
+        }
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        onLayer(currentMap, 'click', TV_CLUSTERS, async (e: any) => {
+          const feat = e.features?.[0]
+          if (!feat) return
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const src = currentMap.getSource(TV_SOURCE) as any
+          try {
+            const zoom = await src.getClusterExpansionZoom(feat.properties.cluster_id)
+            currentMap.easeTo({ center: feat.geometry.coordinates, zoom: Math.min(zoom + 0.5, 14), duration: 700 })
+          } catch { /* the source changed under the click */ }
+        })
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        onLayer(currentMap, 'click', TV_LAYER, async (e: any) => {
+          const feat = e.features?.[0]
+          if (!feat) return
+          const p = feat.properties as TvPopupProps
+          const { default: ml } = await import('maplibre-gl')
+          if (popupRef.current) { popupRef.current.remove(); popupRef.current = null }
+          stopPlayer?.()
+          const popup = new ml.Popup({ closeButton: true, closeOnClick: false, offset: 14, maxWidth: '360px', className: 'wp-map-popup' })
+            .setLngLat(feat.geometry.coordinates)
+            .setHTML(dotRef.current(tvPopupHtml(p), feat.geometry.coordinates))
+            .addTo(currentMap)
+          popupRef.current = popup
+          stopPlayer = startTvPlayer(popup.getElement(), p.youtube, () => { if (!bare) count('map.tv') })
+          popup.on('close', () => { stopPlayer?.(); stopPlayer = null })
+        })
+      } catch (err) {
+        console.warn('[map] Live TV layer error:', err)
+      }
+    }
+
+    if (!showTv) {
+      stopPlayer?.()
+      removeLayer()
+    } else {
+      whenStyleUsable(map, () => { void addLayer() })
+    }
+
+    return () => { stopPlayer?.(); stopPlayer = null }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showTv, mapReady])
 
   // ── Maritime AIS ship tracking layer (civilian vessels, GeoJSON, clustered) ────
 
@@ -4021,6 +4160,8 @@ function MapView({ embed = false }: { embed?: boolean }) {
         { key: 'cams', label: 'Live cameras', description: 'Live road cameras: London, New York, California, Finland, Hong Kong, New Zealand', icon: Video, color: '#2dd4bf',
           on: showCameras, count: cameraCount, toggle: () => setShowCameras(v => !v),
           extra: <Link href="/cameras" className="text-[11px] text-[#2dd4bf] underline underline-offset-2 hover:text-wp-text">All the cameras on one page →</Link> },
+        { key: 'tv', label: 'Live TV news', description: 'Round-the-clock news channels at the cities they broadcast from. A stream plays from YouTube only when you press play', icon: Tv, color: '#fb7185',
+          on: showTv, count: showTv ? TV_CHANNELS.length : 0, toggle: () => setShowTv(v => !v) },
         { key: 'daynight', label: 'Day and night', description: 'Where it is night right now, updated every 5 minutes', icon: SunMoon, color: '#94a3b8',
           on: dayNight, toggle: toggleDayNight },
       ],

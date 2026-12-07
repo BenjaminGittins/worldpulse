@@ -13,12 +13,6 @@ import {
   Gem,
 } from 'lucide-react'
 
-const FALLBACK_TICKER_ITEMS = [
-  { id: '', type: 'red',   label: 'BREAKING',  text: 'Loading live headlines…' },
-  { id: '', type: 'amber', label: 'MARKETS',   text: 'Connecting to signal feed…' },
-  { id: '', type: 'cyan',  label: 'CLIMATE',   text: 'Fetching latest intelligence…' },
-]
-
 const DOT_COLORS: Record<string, string> = {
   red:   'bg-wp-red shadow-[0_0_6px_#ff3b5c]',
   amber: 'bg-wp-amber shadow-[0_0_6px_#f5a623]',
@@ -69,7 +63,7 @@ interface AuthUser {
 
 export function TopNav() {
   const [signalCount, setSignalCount] = useState(0)
-  const [tickerItems, setTickerItems] = useState<TickerItem[]>(FALLBACK_TICKER_ITEMS)
+  const [tickerItems, setTickerItems] = useState<TickerItem[]>([])  // empty until the headlines arrive: the page's HTML used to say "Loading live headlines…" (H-0089)
   const [tickerPaused, setTickerPaused] = useState(false)
   const [user, setUser]               = useState<AuthUser | null>(null)
   const [mobileOpen, setMobileOpen]   = useState(false)
@@ -126,7 +120,7 @@ export function TopNav() {
             setTickerItems(json.data)
           }
         }
-      } catch { /* API unavailable — keep fallback items */ }
+      } catch { /* API unavailable — keep the ticker empty */ }
     }
     fetchHeadlines()
     const id = setInterval(fetchHeadlines, 60_000)
@@ -199,7 +193,7 @@ export function TopNav() {
               animationPlayState: tickerPaused ? 'paused' : 'running',
             }}
           >
-            {doubled.map((item, i) => (
+            {(tickerItems.length > 0 ? doubled : []).map((item, i) => (
               <span
                 key={i}
                 className="inline-flex items-center gap-2 px-7 font-mono text-[11px] text-wp-text2 cursor-pointer hover:text-wp-text transition-colors"

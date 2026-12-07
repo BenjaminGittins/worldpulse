@@ -94,12 +94,13 @@ describe('second sweep (Dec 4, 2026)', () => {
     // Channel i, Amar Desh, Exame, iNews, Novaya Gazeta Europe and Nehanda Radio (no automated means, bots or scraping), La
     // República (Peru; storing or accessing by digital means needs permission), Radio-Canada (its RSS feeds for personal use
     // only). Aggregators: Club of Mozambique (as before), Maliweb. Answered the reader 403 or empty: iPolitics, the
-    // Winnipeg Free Press, Tuko, Clarín, TN, g1, Poder360, Veja, El Economista, Zaobao, Actu Cameroun, Khaama Press. Home
+    // Winnipeg Free Press, Tuko, Clarín, TN, g1 (in from Dec 7 on Devon's word, shared-feeds-dec7.test.ts), Poder360, Veja,
+    // El Economista, Zaobao, Actu Cameroun, Khaama Press. Home
     // pages that turn readers away, so their terms can't be read: Connectionivoirienne, Enab Baladi, Soy502, Toumaï Web.
     for (const host of ['ledevoir.com', 'lapresse.ca', 'thenarwhal.ca', 'aptnnews.ca', 'yen.com.gh', 'malawi24.com',
       'channelionline.com', 'dailyamardesh.com', 'exame.com', 'inews.id', 'novayagazeta.eu', 'nehandaradio.com', 'larepublica.pe',
       'radio-canada.ca', 'clubofmozambique.com', 'maliweb.net', 'ipolitics.ca', 'winnipegfreepress.com', 'tuko.co.ke',
-      'clarin.com', 'tn.com.ar', 'g1.globo.com', 'poder360.com.br', 'veja.abril.com.br', 'eleconomista.com.mx', 'zaobao.com.sg',
+      'clarin.com', 'tn.com.ar', 'poder360.com.br', 'veja.abril.com.br', 'eleconomista.com.mx', 'zaobao.com.sg',
       'actucameroun.com', 'khaama.com', 'connectionivoirienne.net', 'enabbaladi.net', 'soy502.com', 'toumaiwebmedias.com']) {
       expect(NEWS_SOURCE_REGISTRY.some(s => s.feedUrl.includes(host)), host).toBe(false)
     }

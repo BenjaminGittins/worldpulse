@@ -103,6 +103,7 @@ import type { Category, SignalSeverity } from '@worldpulse/types'
 import { insertAndCorrelate, insertTimings } from '../pipeline/insert-signal'
 import { matchTimings, matchLooks, recentWords, recentPieces, recentTitles, setThinPlaces } from '../pipeline/correlate'
 import { noteCoverage, COVERAGE_KEY } from './coverage'
+import { createFeedFile, feedFilePath } from './feed-file'
 import { readFeedDate, feedTimeZone, type FeedDateOptions } from './feed-dates'
 // Feed items published more than 3 days ago aren't news
 import { MAX_ITEM_AGE_MS, isStaleItem } from '../pipeline/freshness'
@@ -115,6 +116,7 @@ import { cjkPlaces } from '../pipeline/cjk-places'
 import { rateSeverity } from '../pipeline/severity'
 import { categorizeText } from '../pipeline/categories'
 import { gdacsAlertLevel, gdacsSeverity, gdacsTags, tidyGdacsTitle } from './gdacs'
+import { parsePlainSitemap, parseListPage, pageHeadline, pageLinkDate, hostTurn, PAGES_PER_READ, pagesLeftToday, notePageRead } from './page-headlines'
 export { MAX_ITEM_AGE_MS, isStaleItem, decodeEntities }
 
 const log = rootLogger.child({ module: 'news-rss-source' })
@@ -301,6 +303,22 @@ export interface NewsSource {
    * place-finder doesn't know, so its stories would be pinned in Vilnius.
    */
   skipLinks?:  RegExp
+  /**
+   * Set (Dec 5, 2026) for a sitemap that lists article addresses without
+   * headlines (People's Daily's and Guangming's channels): each read takes the
+   * newest few addresses not read yet and reads the headline, summary and
+   * time from each article's page, in the background (readFromPages).
+   */
+  headlinesFromPages?: true
+  /**
+   * Set (Dec 7, 2026), with headlinesFromPages, for a site that publishes no
+   * feed or sitemap, only its own latest-news page (China's ministries): its
+   * feedUrl is that page, whose links under its own folder with a day in the
+   * address are the articles (parseListPage); listLinks chooses them instead
+   * where a site keeps its articles elsewhere.
+   */
+  listPage?: true
+  listLinks?: RegExp
 }
 
 export const NEWS_SOURCE_REGISTRY: NewsSource[] = [
@@ -23177,7 +23195,369 @@ export const NEWS_SOURCE_REGISTRY: NewsSource[] = [
     extraTags:       ['china', 'east-asia', 'chinese', 'markets', 'finance', 'aggregator'],
     language:        'zh',
   },
+  // ── Dec 5, 2026: People's Daily's provincial channels, read by the headline reader (Devon, 2:59 PM: "China is the
+  // last place that doesn't make the coverage mark"; about 3:45 PM: "Both", the headline reader among them; 3:55 PM:
+  // "Let them in", as People's Daily's site statement bars links without its written consent). Its feeds stopped
+  // years ago; each channel's sitemap on www.people.cn lists its 100 newest article addresses without headlines, so
+  // the reader reads each new article's page (headlinesFromPages, page-headlines.ts). www.people.cn asks two minutes
+  // between requests (robots.txt, Crawl-delay: 120), kept across all the channels; the article pages' websites have
+  // no robots.txt. 21 channels: the 19 most populous provinces with a working channel, Tibet, whose exile outlets
+  // are read as China's too (as Xinjiang's), and the military channel. Henan, Liaoning, Chongqing and Tianjin have no
+  // channel sitemap (404; the one named for Jilin lists Tianjin's stories), Fujian's is empty, the Taiwan channel
+  // (haixia) posts two or three a day; Beijing and Shanghai are read through their own papers. State media at 0.50,
+  // as China News Service; most stories come from the province's own party papers (measured Dec 5: 10 to 80 a day
+  // each). Each channel reads 3 pages a read and 30 a day at most (PAGES_PER_DAY), so the busiest don't flood China's
+  // mix.
+  // People's Daily's Guangdong channel (广东频道, gd.people.com.cn): about 11 stories a day
+  {
+    id:              'people-gd',
+    name:            'People\'s Daily (人民网) — Guangdong',
+    feedUrl:         'http://www.people.cn/sitemap/cn/gd/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      23.13,
+    defaultLng:      113.26,
+    defaultLocation: 'Guangzhou, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'guangdong'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Shandong channel (山东频道, sd.people.com.cn): about 17 stories a day
+  {
+    id:              'people-sd',
+    name:            'People\'s Daily (人民网) — Shandong',
+    feedUrl:         'http://www.people.cn/sitemap/cn/sd/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      36.65,
+    defaultLng:      117.12,
+    defaultLocation: 'Jinan, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'shandong'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Jiangsu channel (江苏频道, js.people.com.cn): about 17 stories a day
+  {
+    id:              'people-js',
+    name:            'People\'s Daily (人民网) — Jiangsu',
+    feedUrl:         'http://www.people.cn/sitemap/cn/js/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      32.06,
+    defaultLng:      118.80,
+    defaultLocation: 'Nanjing, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'jiangsu'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Sichuan channel (四川频道, sc.people.com.cn): about 50 stories a day
+  {
+    id:              'people-sc',
+    name:            'People\'s Daily (人民网) — Sichuan',
+    feedUrl:         'http://www.people.cn/sitemap/cn/sc/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      30.57,
+    defaultLng:      104.07,
+    defaultLocation: 'Chengdu, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'sichuan'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Hebei channel (河北频道, he.people.com.cn): about 33 stories a day
+  {
+    id:              'people-he',
+    name:            'People\'s Daily (人民网) — Hebei',
+    feedUrl:         'http://www.people.cn/sitemap/cn/he/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      38.04,
+    defaultLng:      114.51,
+    defaultLocation: 'Shijiazhuang, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'hebei'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Hunan channel (湖南频道, hn.people.com.cn): about 25 stories a day
+  {
+    id:              'people-hn',
+    name:            'People\'s Daily (人民网) — Hunan',
+    feedUrl:         'http://www.people.cn/sitemap/cn/hn/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      28.23,
+    defaultLng:      112.94,
+    defaultLocation: 'Changsha, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'hunan'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Zhejiang channel (浙江频道, zj.people.com.cn): about 20 stories a day
+  {
+    id:              'people-zj',
+    name:            'People\'s Daily (人民网) — Zhejiang',
+    feedUrl:         'http://www.people.cn/sitemap/cn/zj/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      30.27,
+    defaultLng:      120.16,
+    defaultLocation: 'Hangzhou, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'zhejiang'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Anhui channel (安徽频道, ah.people.com.cn): about 50 stories a day
+  {
+    id:              'people-ah',
+    name:            'People\'s Daily (人民网) — Anhui',
+    feedUrl:         'http://www.people.cn/sitemap/cn/ah/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      31.82,
+    defaultLng:      117.23,
+    defaultLocation: 'Hefei, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'anhui'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Hubei channel (湖北频道, hb.people.com.cn): about 25 stories a day
+  {
+    id:              'people-hb',
+    name:            'People\'s Daily (人民网) — Hubei',
+    feedUrl:         'http://www.people.cn/sitemap/cn/hb/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      30.59,
+    defaultLng:      114.31,
+    defaultLocation: 'Wuhan, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'hubei'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Guangxi channel (广西频道, gx.people.com.cn): about 33 stories a day
+  {
+    id:              'people-gx',
+    name:            'People\'s Daily (人民网) — Guangxi',
+    feedUrl:         'http://www.people.cn/sitemap/cn/gx/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      22.82,
+    defaultLng:      108.32,
+    defaultLocation: 'Nanning, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'guangxi'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Yunnan channel (云南频道, yn.people.com.cn): about 33 stories a day
+  {
+    id:              'people-yn',
+    name:            'People\'s Daily (人民网) — Yunnan',
+    feedUrl:         'http://www.people.cn/sitemap/cn/yn/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      25.04,
+    defaultLng:      102.71,
+    defaultLocation: 'Kunming, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'yunnan'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Jiangxi channel (江西频道, jx.people.com.cn): about 25 stories a day
+  {
+    id:              'people-jx',
+    name:            'People\'s Daily (人民网) — Jiangxi',
+    feedUrl:         'http://www.people.cn/sitemap/cn/jx/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      28.68,
+    defaultLng:      115.86,
+    defaultLocation: 'Nanchang, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'jiangxi'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Shaanxi channel (陕西频道, sn.people.com.cn): about 9 stories a day
+  {
+    id:              'people-sn',
+    name:            'People\'s Daily (人民网) — Shaanxi',
+    feedUrl:         'http://www.people.cn/sitemap/cn/sn/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      34.34,
+    defaultLng:      108.94,
+    defaultLocation: 'Xi\'an, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'shaanxi'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Guizhou channel (贵州频道, gz.people.com.cn): about 33 stories a day
+  {
+    id:              'people-gz',
+    name:            'People\'s Daily (人民网) — Guizhou',
+    feedUrl:         'http://www.people.cn/sitemap/cn/gz/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      26.65,
+    defaultLng:      106.63,
+    defaultLocation: 'Guiyang, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'guizhou'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Shanxi channel (山西频道, sx.people.com.cn): about 11 stories a day
+  {
+    id:              'people-sx',
+    name:            'People\'s Daily (人民网) — Shanxi',
+    feedUrl:         'http://www.people.cn/sitemap/cn/sx/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      37.87,
+    defaultLng:      112.55,
+    defaultLocation: 'Taiyuan, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'shanxi'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Heilongjiang channel (黑龙江频道, hlj.people.com.cn): about 25 stories a day
+  {
+    id:              'people-hlj',
+    name:            'People\'s Daily (人民网) — Heilongjiang',
+    feedUrl:         'http://www.people.cn/sitemap/cn/hlj/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      45.80,
+    defaultLng:      126.53,
+    defaultLocation: 'Harbin, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'heilongjiang'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Xinjiang channel (新疆频道, xj.people.com.cn): about 10 stories a day
+  {
+    id:              'people-xj',
+    name:            'People\'s Daily (人民网) — Xinjiang',
+    feedUrl:         'http://www.people.cn/sitemap/cn/xj/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      43.83,
+    defaultLng:      87.62,
+    defaultLocation: 'Urumqi, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'xinjiang'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Tibet channel (西藏频道, xz.people.com.cn): about 12 stories a day
+  {
+    id:              'people-xz',
+    name:            'People\'s Daily (人民网) — Tibet',
+    feedUrl:         'http://www.people.cn/sitemap/cn/xz/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      29.65,
+    defaultLng:      91.13,
+    defaultLocation: 'Lhasa, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'tibet'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Gansu channel (甘肃频道, gs.people.com.cn): about 11 stories a day
+  {
+    id:              'people-gs',
+    name:            'People\'s Daily (人民网) — Gansu',
+    feedUrl:         'http://www.people.cn/sitemap/cn/gs/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      36.06,
+    defaultLng:      103.83,
+    defaultLocation: 'Lanzhou, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'gansu'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Inner Mongolia channel (内蒙古频道, nm.people.com.cn): about 25 stories a day
+  {
+    id:              'people-nm',
+    name:            'People\'s Daily (人民网) — Inner Mongolia',
+    feedUrl:         'http://www.people.cn/sitemap/cn/nm/news_sitemap.xml',
+    category:        'geopolitics',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      40.84,
+    defaultLng:      111.75,
+    defaultLocation: 'Hohhot, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'inner-mongolia'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
+  // People's Daily's Military channel (军事, military.people.com.cn): the PLA, defence and security news, about 9 stories a day
+  {
+    id:              'people-military',
+    name:            'People\'s Daily (人民网) — Military',
+    feedUrl:         'http://www.people.cn/sitemap/cn/military/news_sitemap.xml',
+    category:        'security',
+    biasLabel:       'state-media',
+    reliability:     0.5,
+    countryCode:     'CN',
+    defaultLat:      39.90,
+    defaultLng:      116.40,
+    defaultLocation: 'Beijing, China',
+    extraTags:       ['china', 'east-asia', 'chinese', 'state-media', 'people-daily', 'military', 'defence'],
+    language:        'zh',
+    headlinesFromPages: true,
+  },
 ]
+
+/**
+ * The feed file laid over the list above (feed-file.ts, Dec 5, 2026): config/feeds/news-feeds.json adds, changes
+ * or takes out feeds with no rebuild and no restart. Read when the poller starts and before every cycle; the list
+ * above stays as built, and NEWS_SOURCE_REGISTRY is rewritten in place to the two together.
+ */
+export const FEED_FILE = createFeedFile(NEWS_SOURCE_REGISTRY, feedFilePath())
+/** What the feed file did, for /ops-status.json (scraper_process.feed_file) */
+export const FEED_FILE_KEY = 'news-rss:feed-file'
+// Under the tests (vitest), the list is the one the collector will read, the repo's feed file laid over it, so every
+// check of the list (unique ids, languages the place-finder knows, state media's labels, outlets left out) covers
+// the file's feeds too
+if (process.env.VITEST) FEED_FILE.refresh()
 
 // ─── TYPE GUARDS ──────────────────────────────────────────────────────────────
 
@@ -23225,7 +23605,9 @@ export function detectNewsCategory(
 
 /**
  * A feed's text in the character set it declares: the Content-Type header's
- * charset, else the XML prolog's encoding="…", else UTF-8. Folha de S.Paulo's
+ * charset, else the XML prolog's encoding="…", else an HTML page's <meta>
+ * charset (Dec 5, 2026: the headline reader reads article pages, and Chinese
+ * sites often write GBK, saying so only there), else UTF-8. Folha de S.Paulo's
  * feed is ISO-8859-1 (said only in its prolog); read as UTF-8, its accented
  * letters were lost ("ameaça" became "amea\uFFFDa" on the map, Oct 11, 2026).
  */
@@ -23234,7 +23616,9 @@ export function decodeFeed(buf: Buffer, contentType = ''): string {
   const head = buf.subarray(0, 256).toString('latin1')
   // (a UTF-8 byte-order mark reads as "\u00EF\u00BB\u00BF" in latin1)
   const fromProlog = /^(?:\u00EF\u00BB\u00BF)?\s*<\?xml[^>]*?\bencoding\s*=\s*["']([\w.:-]+)["']/i.exec(head)?.[1]
-  const label = (fromHeader ?? fromProlog ?? 'utf-8').toLowerCase()
+  const fromMeta = fromHeader || fromProlog ? undefined
+    : /<meta\b[^>]*?\bcharset\s*=\s*["']?([\w.:-]+)/i.exec(buf.subarray(0, 2048).toString('latin1'))?.[1]
+  const label = (fromHeader ?? fromProlog ?? fromMeta ?? 'utf-8').toLowerCase()
   if (label === 'utf-8' || label === 'utf8') return buf.toString('utf8')
   try {
     return new TextDecoder(label).decode(buf)
@@ -24728,6 +25112,21 @@ async function pollSource(
     await noteParkedResult(redis, source.id, false)
     sourceLog.debug({ reason: feedFailureWhy(reason) }, `${source.name}: parked feed still not answering`)
   }
+  const answered = async (): Promise<void> => {
+    if (source.parked) {
+      await noteParkedResult(redis, source.id, true)
+      if (parked === 'daily-try') sourceLog.info(`${source.name}: parked feed answered; read as usual while it does`)
+    } else {
+      await clearFeedFailures(redis, source.id)
+    }
+  }
+
+  // A sitemap without headlines, or a latest-news page: its pages are read in the background, so the round doesn't
+  // wait for them
+  if (source.headlinesFromPages) {
+    startPageRead(db, redis, producer, source, sourceLog, failed, answered)
+    return
+  }
 
   let xml: string
   const tFetch = Date.now()
@@ -24749,12 +25148,7 @@ async function pollSource(
     await failed('no items in the response')
     return
   }
-  if (source.parked) {
-    await noteParkedResult(redis, source.id, true)
-    if (parked === 'daily-try') sourceLog.info(`${source.name}: parked feed answered; read as usual while it does`)
-  } else {
-    await clearFeedFailures(redis, source.id)
-  }
+  await answered()
 
   let created = 0
   let stale = 0
@@ -24779,6 +25173,122 @@ async function pollSource(
   } else {
     sourceLog.debug({ total: items.length }, `${source.name}: poll complete (no new items)`)
   }
+}
+
+// ─── THE HEADLINE READER ─────────────────────────────────────────────────────
+
+/** The feeds whose pages are being read: one read at a time per feed (a read can wait 40 minutes for its turn) */
+const pageReads = new Set<string>()
+
+/** A page that didn't answer: not tried again for a few hours (one that is gone, 4xx, is never tried again) */
+const PAGE_RETRY_S = 3 * 3_600
+const pageTriedKey = (sourceId: string, link: string): string => newsRedisKey(sourceId, link).replace('osint:news-rss:', 'osint:news-rss-page-tried:')
+
+/** Start reading a headline sitemap's pages in the background, unless the last read of it hasn't ended */
+function startPageRead(
+  db: Knex, redis: Redis, producer: Producer | null | undefined, source: NewsSource, sourceLog: typeof log,
+  failed: (reason: string) => Promise<void>, answered: () => Promise<void>,
+): void {
+  if (pageReads.has(source.id)) {
+    sourceLog.debug(`${source.name}: the last read of its pages hasn't ended`)
+    return
+  }
+  pageReads.add(source.id)
+  void readFromPages(db, redis, producer, source, sourceLog, failed, answered)
+    .catch(err => sourceLog.warn({ err }, `${source.name}: reading its pages failed`))
+    .finally(() => pageReads.delete(source.id))
+}
+
+/**
+ * The headline reader (Dec 5, 2026; page-headlines.ts): the sitemap read in its website's turn, then the newest
+ * PAGES_PER_READ addresses not read yet (an old one is remembered unread, as an old feed item), each page in its
+ * website's turn, PAGES_PER_DAY at most a day. A page's headline, summary and time make the item processItem reads;
+ * a page without a headline (a video or picture page) is remembered unread. The waits for a turn don't count as the
+ * feed's read time.
+ */
+export async function readFromPages(
+  db: Knex, redis: Redis, producer: Producer | null | undefined, source: NewsSource, sourceLog: typeof log,
+  failed: (reason: string) => Promise<void>, answered: () => Promise<void>,
+): Promise<{ created: number; stale: number; pages: number }> {
+  const done = { created: 0, stale: 0, pages: 0 }
+  const budget = Math.min(PAGES_PER_READ, pagesLeftToday(source.id))
+  if (budget <= 0) {
+    sourceLog.debug(`${source.name}: today's pages read`)
+    return done
+  }
+  let xml: string
+  await hostTurn(source.feedUrl)
+  const tFetch = Date.now()
+  try {
+    xml = await fetchUrl(source.feedUrl)
+  } catch (err) {
+    await failed(feedErrorText(err))
+    return done
+  }
+  let fetchMs = Date.now() - tFetch
+  // A sitemap's addresses, or (listPage) the articles a latest-news page links to
+  const links = source.listPage ? parseListPage(xml, source.feedUrl, source.listLinks) : parsePlainSitemap(xml)
+  if (links.length === 0) {
+    await failed(xml && xml.length >= 50 ? 'no items in the response' : 'empty response')
+    return done
+  }
+  await answered()
+
+  const picked: typeof links = []
+  for (const link of newestFirst(links)) {
+    if (picked.length >= budget) break
+    if (skippedLink(source, link.link)) continue
+    const key = newsRedisKey(source.id, link.link)
+    if (await redis.get(key)) continue
+    if (isStaleItem(link.pubDate)) {
+      await redis.setex(key, DEDUP_TTL_S, '1')
+      done.stale++
+      continue
+    }
+    if (await redis.get(pageTriedKey(source.id, link.link))) continue
+    picked.push(link)
+  }
+
+  let processMs = 0
+  for (const link of picked) {
+    await hostTurn(link.link)
+    notePageRead(source.id)
+    const t0 = Date.now()
+    let html: string
+    try {
+      html = await fetchUrl(link.link)
+    } catch (err) {
+      fetchMs += Date.now() - t0
+      const gone = /^HTTP 4\d\d /.test(err instanceof Error ? err.message : String(err))
+      if (gone) await redis.setex(newsRedisKey(source.id, link.link), DEDUP_TTL_S, '1')
+      else await redis.setex(pageTriedKey(source.id, link.link), PAGE_RETRY_S, '1')
+      sourceLog.debug({ link: link.link, why: feedErrorText(err) }, `${source.name}: an article page didn't answer`)
+      continue
+    }
+    fetchMs += Date.now() - t0
+    done.pages++
+    const t1 = Date.now()
+    // The article's day: a latest-news page's own (its address or its line in the list), else the address's
+    const page = pageHeadline(html, { day: link.day || pageLinkDate(link.link), timeZone: feedTimeZone(source) })
+    if (!page.title) {
+      await redis.setex(newsRedisKey(source.id, link.link), DEDUP_TTL_S, '1')
+    } else {
+      const result = await processItem(db, redis, producer, source,
+        { title: page.title, link: link.link, pubDate: page.published || link.pubDate, description: page.description, point: null })
+      if (result === 'created') done.created++
+      else if (result === 'stale') done.stale++
+    }
+    processMs += Date.now() - t1
+  }
+
+  noteFeedRead(source.id, fetchMs, processMs, links.length, done.created)
+  if (done.created > 0) {
+    await redis.hset(NEW_KEY, source.id, new Date().toISOString()).catch(() => {})
+    sourceLog.info({ created: done.created, pages: done.pages, total: links.length }, `${source.name}: ${done.created} new signals`)
+  } else {
+    sourceLog.debug({ pages: done.pages, total: links.length }, `${source.name}: pages read (no new items)`)
+  }
+  return done
 }
 
 /** An item from a section of its feed the reader skips (NewsSource.skipLinks) */
@@ -24816,7 +25326,11 @@ export function startNewsRssPoller(
   let stopped = false
   let timer: ReturnType<typeof setInterval> | null = null
 
-  const delay = sourceDelay(NEWS_SOURCE_REGISTRY.length)
+  // The feed file over the built-in list, before anything below counts the feeds (feed-file.ts)
+  if (FEED_FILE.refresh().changed) log.info(FEED_FILE.summary(), '📰 News RSS: the feed file laid over the feed list')
+  void redis.set(FEED_FILE_KEY, JSON.stringify(FEED_FILE.summary()), 'EX', 7 * 86_400).catch(() => {})
+
+  let delay = sourceDelay(NEWS_SOURCE_REGISTRY.length)
 
   /**
    * Run a full poll cycle across all sources, READ_AT_ONCE at a time, paced to
@@ -24825,6 +25339,30 @@ export function startNewsRssPoller(
   async function pollAll(): Promise<void> {
     if (stopped) return
     const started = Date.now()
+
+    // The feed file again: a feed added, changed or taken out there is in this cycle, with no restart
+    const fileChange = FEED_FILE.refresh()
+    if (fileChange.changed) {
+      delay = sourceDelay(NEWS_SOURCE_REGISTRY.length)
+      log.info(
+        {
+          ...FEED_FILE.summary(), nowAdded: fileChange.added.map(s => s.id).slice(0, 20),
+          nowRemoved: fileChange.removed.slice(0, 20), nowEdited: fileChange.edited.slice(0, 20),
+        },
+        '📰 News RSS: the feed file changed the feed list',
+      )
+      // A feed fixed there (its address, say) is tried again in this cycle even if it was paused for failing
+      if (fileChange.edited.length > 0) void retryPausedFeeds(redis, fileChange.edited)
+      void noteCoverage(redis, NEWS_SOURCE_REGISTRY)
+      void noteParkedFeeds(redis, NEWS_SOURCE_REGISTRY)
+      setThinPlaces(thinPlaces())
+      if (fileChange.removed.length > 0) {
+        const ids = NEWS_SOURCE_REGISTRY.map(s => s.id)
+        void forgetRemovedFeeds(redis, ids)
+        void noteRemovedFeeds(redis, ids)
+      }
+    }
+    void redis.set(FEED_FILE_KEY, JSON.stringify(FEED_FILE.summary()), 'EX', 7 * 86_400).catch(() => {})
 
     // Carry on with a cycle a restart interrupted (cycleStart)
     let saved: CyclePlace | null = null

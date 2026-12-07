@@ -35,6 +35,7 @@ import { joinStory, ensureStoryIdColumn } from './stories'
 import { liftedSeverity, readLoweredSql, type SeverityRow } from './severity-lift'
 import { crossCheckLater } from './crosscheck'
 import { reindexLater } from './reindex'
+import { crossLanguage, inEnglishWords } from './cross-language'
 import { createHash } from 'crypto'
 
 // ─── TYPES ────────────────────────────────────────────────────────────────────
@@ -53,6 +54,8 @@ export interface CorrelationCandidate {
   tags: string[]
   /** The signal's first article URL, when known (shared with same-story matches) */
   url?: string | null
+  /** The report's language, a two-letter code (Dec 5, 2026: the translated look, cross-language.ts) */
+  language?: string | null
 }
 
 export interface EventCluster {
@@ -127,7 +130,7 @@ const MAX_CLUSTER_SIZE = 12
 const SAME_STORY_MIN_WORDS = 4      // headlines need enough content words to compare (a place counts once, as its country)
 const SAME_STORY_MIN_SHARED = 3     // content words both headlines use
 const SAME_STORY_MIN_JACCARD = 0.4  // shared words / all words of both headlines
-const SAME_STORY_RADIUS_KM = 300    // reports of an event tied to a spot must be near each other (see farApartEvents)
+export const SAME_STORY_RADIUS_KM = 300    // reports of an event tied to a spot must be near each other (see farApartEvents)
 
 /**
  * A second look for a report that matched nothing the usual way (Nov 5, 2026, plan Q10: 24 places had
@@ -475,16 +478,32 @@ export class RecentTitles {
 export const recentTitles = new RecentTitles()
 
 /**
+ * The headlines in Spanish, French, Portuguese, Italian and German, by their words of the news in English
+ * (cross-language.ts; Dec 5, 2026): a headline in another language finds them by its own words put in English, and
+ * English headlines are found in recentTitles by the same words (fetchTitleMatches)
+ */
+export const recentTranslatedTitles = new RecentTitles()
+
+/** Keep a report's headline in the headline searches (recentTitles, and recentTranslatedTitles for the other languages) */
+export function addRecentTitle(id: string, title: string, language: string | null | undefined, at: number,
+  titles: RecentTitles = recentTitles, translatedTitles: RecentTitles = recentTranslatedTitles): void {
+  titles.add(id, title, at)
+  const lang = crossLanguage(language)
+  if (lang && lang !== 'en') translatedTitles.add(id, inEnglishWords(title, lang), at)
+}
+
+/**
  * Fill recentTitles with the day's reports when the scraper starts: an hour of them a query, oldest first, so no
  * query runs long on a busy database (a failed hour is tried once more). The same-story search asks the database
  * until it's done; when an hour can't be read, it goes on asking the database.
  */
-export async function warmRecentTitles(titles: RecentTitles = recentTitles, retryMs = 30_000): Promise<number> {
+export async function warmRecentTitles(titles: RecentTitles = recentTitles, retryMs = 30_000,
+  translatedTitles: RecentTitles = recentTranslatedTitles): Promise<number> {
   const now = Date.now()
   const HOUR_MS = 60 * 60 * 1000
   let rows = 0
   for (let h = TEMPORAL_WINDOW_HOURS; h > 0; h--) {
-    const read = () => db('signals').select('id', 'title', 'created_at')
+    const read = () => db('signals').select('id', 'title', 'created_at', db.raw('trim(language) as language'))
       .where('created_at', '>=', new Date(now - h * HOUR_MS).toISOString())
       .where('created_at', '<', new Date(now - (h - 1) * HOUR_MS).toISOString()) as Promise<Array<Record<string, unknown>>>
     const hour = await read().then(found => found, async () => {
@@ -493,7 +512,8 @@ export async function warmRecentTitles(titles: RecentTitles = recentTitles, retr
     })
     for (let i = 0; i < hour.length; i++) {
       const r = hour[i]!
-      titles.add(String(r.id ?? ''), String(r.title ?? ''), new Date(r.created_at as string).getTime() || now)
+      addRecentTitle(String(r.id ?? ''), String(r.title ?? ''), typeof r.language === 'string' ? r.language : null,
+        new Date(r.created_at as string).getTime() || now, titles, translatedTitles)
       if (i % 500 === 499) await new Promise(resolve => setImmediate(resolve))
     }
     rows += hour.length
@@ -573,7 +593,7 @@ function rareLook(titleA: string, wordsA: Set<string>, wordsB: Set<string>, shar
  * a storm, a crash), so two reports far apart are two events. For other
  * stories a report's point is a place it mentions, or its outlet's home city.
  */
-const PLACE_BOUND_CATEGORIES = new Set(['disaster', 'weather', 'climate'])
+export const PLACE_BOUND_CATEGORIES: ReadonlySet<string> = new Set(['disaster', 'weather', 'climate'])
 
 // ─── CAUSAL CHAIN RULES ──────────────────────────────────────────────────────
 // Maps category pairs that have known causal relationships.
@@ -646,9 +666,9 @@ export const matchTimings = {
  * Which look found each same-story match since the scraper started (Nov 20, 2026, afternoon: the confirmed share of
  * the hours after the pieces and the rare-words look went live, 17% to 18%, didn't show the 20% the replay promised,
  * and nothing said which looks were matching): most words in common, Chinese, Japanese and Thai pieces, the
- * rare-words look, the second look
+ * rare-words look, the second look, and the translated look (Dec 5, 2026: two languages, cross-language.ts)
  */
-export const matchLooks = { words: 0, pieces: 0, rare: 0, second: 0 }
+export const matchLooks = { words: 0, pieces: 0, rare: 0, second: 0, translated: 0 }
 
 
 /**
@@ -668,7 +688,7 @@ export async function correlateSignal(signal: CorrelationCandidate): Promise<Eve
       Math.min(Date.now(), new Date(signal.published_at).getTime() || Date.now()))
     const pieces = pieceWords(storyWords(signal.title ?? ''))
     if (pieces.length > 0) recentPieces.add(signal.id, pieces, Date.now())
-    recentTitles.add(signal.id, signal.title ?? '', Date.now())
+    addRecentTitle(signal.id, signal.title ?? '', signal.language, Date.now())
 
     // 1. Fetch recent signals in the temporal window
     let t = Date.now()
@@ -795,6 +815,7 @@ async function fetchRecentSignals(signal: CorrelationCandidate): Promise<Correla
       // Extract lat/lng from PostGIS geometry so geo scoring actually works
       db.raw('ST_Y(location::geometry) as lat'),
       db.raw('ST_X(location::geometry) as lng'),
+      db.raw('trim(language) as language'),
     )
     .where('created_at', '>=', since.toISOString())
     .whereNot('id', signal.id)
@@ -868,6 +889,7 @@ async function fetchSameStoryCandidates(signal: CorrelationCandidate, older = fa
       db.raw('COALESCE(event_time, created_at) as published_at'),
       db.raw('ST_Y(location::geometry) as lat'),
       db.raw('ST_X(location::geometry) as lng'),
+      db.raw('trim(language) as language'),
     )
     .where('created_at', '>=', since.toISOString())
   if (until) query = query.where('created_at', '<', until.toISOString())
@@ -879,11 +901,31 @@ async function fetchSameStoryCandidates(signal: CorrelationCandidate, older = fa
   return rows.map(toCandidate)
 }
 
-/** The headline-word search in memory (RecentTitles): the same words as fetchSameStoryCandidates, its reports read by id */
-async function fetchTitleMatches(signal: CorrelationCandidate): Promise<CorrelationCandidate[]> {
+/**
+ * The headline-word search in memory (RecentTitles): the same words as fetchSameStoryCandidates, its reports read by
+ * id. A headline in one of cross-language.ts's languages also looks its words of the news up in English (Dec 5, 2026),
+ * among the other languages' headlines put in English (recentTranslatedTitles), and a headline in another language
+ * than English among the English ones, each search its own 50, so a big story in one language doesn't crowd out the
+ * other's reports.
+ */
+export function titleMatchIds(signal: Pick<CorrelationCandidate, 'id' | 'title' | 'language'>, now = Date.now(),
+  titles: RecentTitles = recentTitles, translatedTitles: RecentTitles = recentTranslatedTitles): string[] {
   const words = searchWords(signal.title ?? '')
   if (words.length < SAME_STORY_MIN_SHARED) return []
-  const ids = recentTitles.search(words, Date.now(), signal.id)
+  const ids = new Set(titles.search(words, now, signal.id))
+  const lang = crossLanguage(signal.language)
+  if (lang) {
+    const english = searchWords(inEnglishWords(signal.title ?? '', lang))
+    if (english.length >= SAME_STORY_MIN_SHARED) {
+      for (const id of translatedTitles.search(english, now, signal.id)) ids.add(id)
+      if (lang !== 'en') for (const id of titles.search(english, now, signal.id)) ids.add(id)
+    }
+  }
+  return [...ids]
+}
+
+async function fetchTitleMatches(signal: CorrelationCandidate): Promise<CorrelationCandidate[]> {
+  const ids = titleMatchIds(signal)
   return ids.length > 0 ? fetchCandidatesById(ids) : []
 }
 
@@ -899,6 +941,7 @@ async function fetchCandidatesById(ids: string[]): Promise<CorrelationCandidate[
       db.raw('COALESCE(event_time, created_at) as published_at'),
       db.raw('ST_Y(location::geometry) as lat'),
       db.raw('ST_X(location::geometry) as lng'),
+      db.raw('trim(language) as language'),
     )
     .whereIn('id', ids)
     .where('created_at', '>=', since.toISOString())
@@ -919,6 +962,7 @@ function toCandidate(r: Record<string, unknown>): CorrelationCandidate {
     reliability_score: r.reliability_score as number,
     tags: Array.isArray(r.tags) ? r.tags as string[] : [],
     url: typeof r.first_url === 'string' ? r.first_url : null,
+    language: typeof r.language === 'string' ? r.language.trim() : null,
   }
 }
 
@@ -2047,6 +2091,13 @@ function secondLook(a: CorrelationCandidate, b: CorrelationCandidate, wordsA: Se
 const CJK_PLACE_IN: Record<string, string> = {
   Yokohama: 'Kanagawa Prefecture', Nagoya: 'Aichi Prefecture', 'Kōbe': 'Hyōgo Prefecture',
   Wuhan: 'Hubei', Hangzhou: 'Zhejiang', Nanjing: 'Jiangsu', Suzhou: 'Jiangsu', "Xi'an": 'Shaanxi',
+  // the provincial capitals and large cities cjk-places.ts reads since Dec 5, 2026 (People's Daily's provincial
+  // channels): "济南" and "山东" can be one story, as they could before 济南 was read
+  Jinan: 'Shandong', Qingdao: 'Shandong', Shijiazhuang: 'Hebei', Changsha: 'Hunan', Hefei: 'Anhui', Nanning: 'Guangxi',
+  Kunming: 'Yunnan', Nanchang: 'Jiangxi', Taiyuan: 'Shanxi', Urumqi: 'Xinjiang', Lhasa: 'Tibet', Guiyang: 'Guizhou',
+  Lanzhou: 'Gansu', Hohhot: 'Inner Mongolia', Harbin: 'Heilongjiang', Changchun: 'Jilin', Haikou: 'Hainan',
+  Xining: 'Qinghai', Yinchuan: 'Ningxia', Zhengzhou: 'Henan', Shenyang: 'Liaoning', Dalian: 'Liaoning',
+  Ningbo: 'Zhejiang', Wenzhou: 'Zhejiang',
 }
 function cjkOneArea(p: string, q: string): boolean {
   if (p === q || CJK_PLACE_IN[p] === q || CJK_PLACE_IN[q] === p) return true
@@ -2076,21 +2127,11 @@ export function isSameStory(a: CorrelationCandidate, b: CorrelationCandidate, op
     if (!home || thinHome(b) !== home) return false
   }
 
-  const wordsA = storyWords(a.title ?? '')
-  const wordsB = storyWords(b.title ?? '')
+  let wordsA = storyWords(a.title ?? '')
+  let wordsB = storyWords(b.title ?? '')
   if (wordsA.size < SAME_STORY_MIN_WORDS || wordsB.size < SAME_STORY_MIN_WORDS) return false
 
-  // A count both give is shared evidence; a count only one gives says nothing
-  // against (early and later tolls, "Hurricane Simon strengthens" / "... into Category 4")
-  let shared = 0
-  let all = 0
-  for (const w of wordsA) {
-    const both = wordsB.has(w)
-    if (both) shared++
-    if (both || !w.startsWith('#')) all++
-  }
-  for (const w of wordsB) if (!wordsA.has(w) && !w.startsWith('#')) all++
-  const jaccard = shared / Math.max(1, all)
+  const { shared, jaccard } = sharedWords(wordsA, wordsB)
   const firstLook = withinDay && ((shared >= SAME_STORY_MIN_SHARED && jaccard >= SAME_STORY_MIN_JACCARD)
     // (headlines in Chinese, Japanese or Thai pieces: see PIECE_WORD)
     || (shared >= SAME_STORY_MIN_PIECES && jaccard >= SAME_STORY_MIN_PIECE_JACCARD && mostlyPieces(wordsA) && mostlyPieces(wordsB)))
@@ -2098,10 +2139,26 @@ export function isSameStory(a: CorrelationCandidate, b: CorrelationCandidate, op
   const rare = !firstLook && withinDay && hours <= RARE_LOOK_HOURS && options.rareWords !== undefined
     && !(VIETNAMESE_LETTERS.test(a.title ?? '') && VIETNAMESE_LETTERS.test(b.title ?? ''))
     && rareLook(a.title ?? '', wordsA, wordsB, shared, jaccard, options.rareWords)
+  // ...or the translated look (Dec 5, 2026; cross-language.ts): two headlines in two of the languages it reads, their
+  // words of the news put in English, sharing as many as the first look asks, within the day. The rules below then
+  // read the English words ("Incendio en un túnel deja 26 muertos en China" and "Highway tunnel fire in China kills
+  // 26" share fire, tunnel, killed, 26 and China, two particular: the tunnel and the toll)
+  let translated = false
+  if (!firstLook && !rare && withinDay) {
+    const pair = translatedPair(a, b)
+    if (pair) {
+      const t = sharedWords(pair[0], pair[1])
+      if (t.shared >= SAME_STORY_MIN_SHARED && t.jaccard >= SAME_STORY_MIN_JACCARD) {
+        wordsA = pair[0]
+        wordsB = pair[1]
+        translated = true
+      }
+    }
+  }
   // The second look is never for events tied to a spot (PLACE_BOUND_CATEGORIES), which recur there: an
   // aftershock, the next day's flood, two road accidents on San Marino's Superstrada in one day
   const placeBound = PLACE_BOUND_CATEGORIES.has(a.category) || PLACE_BOUND_CATEGORIES.has(b.category)
-  if (!firstLook && !rare && (!second || placeBound || !secondLook(a, b, wordsA, wordsB, shared, jaccard, second.busy))) return false
+  if (!firstLook && !rare && !translated && (!second || placeBound || !secondLook(a, b, wordsA, wordsB, shared, jaccard, second.busy))) return false
   // ...and something particular in common: a name, a thing or a count, not just
   // the kind of event and the country ("Russian attack kills seven in Ukraine's
   // Zaporizhzhia" and "Russian attacks kill 24 across Ukraine" share only that)
@@ -2160,10 +2217,43 @@ export function isSameStory(a: CorrelationCandidate, b: CorrelationCandidate, op
   if (cjkA.length > 0 && cjkB.length > 0 && !cjkA.some(p => cjkB.some(q => cjkOneArea(p, q)))) return false
   if (farApartEvents(a, b, samePlace)) return false
   if (options.look) {
-    options.look.name = !firstLook ? (rare ? 'rare' : 'second')
+    options.look.name = !firstLook ? (rare ? 'rare' : translated ? 'translated' : 'second')
       : shared >= SAME_STORY_MIN_SHARED && jaccard >= SAME_STORY_MIN_JACCARD ? 'words' : 'pieces'
   }
   return true
+}
+
+/**
+ * Two headlines' shared words and their share of all (isSameStory): a count both give is shared evidence; a count
+ * only one gives says nothing against (early and later tolls, "Hurricane Simon strengthens" / "... into Category 4")
+ */
+function sharedWords(wordsA: ReadonlySet<string>, wordsB: ReadonlySet<string>): { shared: number; jaccard: number } {
+  let shared = 0
+  let all = 0
+  for (const w of wordsA) {
+    const both = wordsB.has(w)
+    if (both) shared++
+    if (both || !w.startsWith('#')) all++
+  }
+  for (const w of wordsB) if (!wordsA.has(w) && !w.startsWith('#')) all++
+  return { shared, jaccard: shared / Math.max(1, all) }
+}
+
+/**
+ * A headline's story words with its words of the news in English (cross-language.ts), for the translated look;
+ * null when its language isn't one it reads
+ */
+export function translatedStoryWords(title: string, language: string | null | undefined): Set<string> | null {
+  const lang = crossLanguage(language)
+  return lang ? storyWords(inEnglishWords(title, lang)) : null
+}
+
+/** Two reports' translated story words, when they are in two different languages that cross-language.ts reads */
+function translatedPair(a: CorrelationCandidate, b: CorrelationCandidate): [Set<string>, Set<string>] | null {
+  const langA = crossLanguage(a.language)
+  const langB = crossLanguage(b.language)
+  if (!langA || !langB || langA === langB) return null
+  return [storyWords(inEnglishWords(a.title ?? '', langA)), storyWords(inEnglishWords(b.title ?? '', langB))]
 }
 
 /**
@@ -2188,6 +2278,183 @@ export function oneStory(matches: CorrelationCandidate[], storyOf: ReadonlyMap<s
     if (!other.some(m => lead!.some(x => isSameStory(m, x)))) for (const m of other) dropped.add(m.id)
   }
   return matches.filter(m => !dropped.has(m.id))
+}
+
+/**
+ * Stories told in two languages and grouped as two (Dec 5, 2026; Devon: "The China tunnel fire appears twice in the
+ * top 5, once in English (56 outlets) and once in Spanish (26 outlets)"): until the translated look, an event whose
+ * headlines carry no names was one story in English and another in the other languages, and once each had its
+ * reports, no new report needed to bridge them. This joins them: two stories that share two particular words of the
+ * news in English (a tunnel and a toll; Nidal Hasan), joined when 2 or more of their reports in different languages
+ * are one story by isSameStory. Run when the scraper starts and every few hours; a story already joined is one story,
+ * so a run changes nothing twice.
+ *
+ * The biggest stories first (the ones the story list shows), each against the biggest that share its words; reports
+ * in one language aren't compared (the word-for-word look did that as they came in), nor two that share fewer than
+ * the 3 words both looks it uses need. Until the evening of Dec 5 the stories came in no order, two in the same
+ * languages were skipped and every pair of reports was compared; the first run joined the tunnel fire and left Fort
+ * Hood's Portuguese and French reports (18 outlets) a story of their own beside its English one (149).
+ * Bounded: a word in more than 40 stories (or a year) doesn't pair stories, at most 100,000 comparisons and 5 million
+ * word checks a run, and the reader gets its turn every 2,000.
+ */
+export interface StoryMember extends CorrelationCandidate {
+  story: string
+  /** The story's reports in the pass's hours (all of them, not only the members read) */
+  size?: number
+  /** The country the report is placed in (signals.country_code; join-meaning.ts) */
+  country?: string | null
+}
+
+/** What a run of the joining pass did (kept in Redis for the status file: JOIN_RECORD_KEY) */
+export interface JoinStats {
+  stories: number
+  members: number
+  /** pairs of stories sharing two particular words, looked at */
+  candidatePairs: number
+  /** reports compared by isSameStory */
+  comparisons: number
+  /** a limit reached before every pair was looked at */
+  capped: boolean
+  pairs: number
+}
+
+const JOIN_WORD_MAX_STORIES = 40
+const JOIN_MAX_COMPARISONS = 100_000
+const JOIN_MAX_CHECKS = 5_000_000
+/** The stories a run reads, the biggest, and the reports of each: the earliest and the latest in its hours */
+const JOIN_MAX_STORIES = 1_500
+const JOIN_MEMBERS_EACH_END = 12
+export const JOIN_RECORD_KEY = 'scraper:join-languages:last'
+
+/** Whether two word sets have 3 words in common (SAME_STORY_MIN_SHARED) */
+function threeInCommon(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  let n = 0
+  for (const w of a) if (b.has(w) && ++n >= SAME_STORY_MIN_SHARED) return true
+  return false
+}
+
+export async function storiesToJoin(members: readonly StoryMember[], minMatches = 2,
+  pause: () => Promise<void> = () => new Promise(resolve => setImmediate(resolve)),
+  options: { maxComparisons?: number; maxChecks?: number; stats?: JoinStats } = {}): Promise<Array<[string, string]>> {
+  const maxComparisons = options.maxComparisons ?? JOIN_MAX_COMPARISONS
+  const maxChecks = options.maxChecks ?? JOIN_MAX_CHECKS
+  const stats = options.stats ?? { stories: 0, members: 0, candidatePairs: 0, comparisons: 0, capped: false, pairs: 0 }
+  // each story's reports in the languages the translated look reads, with their words as written and in English
+  interface Read { m: StoryMember; lang: string; raw: Set<string>; english: Set<string> }
+  const byStory = new Map<string, Read[]>()
+  const size = new Map<string, number>()
+  const keys = new Map<string, Set<string>>()
+  let work = 0
+  for (const m of members) {
+    size.set(m.story, Math.max(size.get(m.story) ?? 0, m.size ?? 0))
+    const lang = crossLanguage(m.language)
+    if (!lang) continue
+    const title = m.title ?? ''
+    const english = translatedStoryWords(title, lang) ?? new Set<string>()
+    const reads = byStory.get(m.story) ?? []
+    reads.push({ m, lang, raw: storyWords(title), english })
+    byStory.set(m.story, reads)
+    const own = keys.get(m.story) ?? new Set<string>()
+    for (const w of english) if (isParticular(w) && !/^#(?:19|20)\d{2}$/.test(w)) own.add(w)
+    keys.set(m.story, own)
+    if (++work % 2_000 === 0) await pause()
+  }
+  const index = new Map<string, Set<string>>()
+  for (const [story, own] of keys) for (const w of own) index.set(w, (index.get(w) ?? new Set<string>()).add(story))
+  for (const [story, reads] of byStory) size.set(story, Math.max(size.get(story) ?? 0, reads.length))
+  const bigger = (x: string, y: string) => (size.get(y)! - size.get(x)!) || (x < y ? -1 : x > y ? 1 : 0)
+  stats.stories = byStory.size
+  stats.members = members.length
+  const pairs: Array<[string, string]> = []
+  const seen = new Set<string>()
+  let checks = 0
+  for (const story of [...byStory.keys()].sort(bigger)) {
+    const common = new Map<string, number>()
+    for (const w of keys.get(story) ?? []) {
+      const stories = index.get(w)
+      if (!stories || stories.size > JOIN_WORD_MAX_STORIES) continue
+      for (const other of stories) if (other !== story) common.set(other, (common.get(other) ?? 0) + 1)
+    }
+    const others = [...common].filter(([, n]) => n >= 2).map(([other]) => other).sort(bigger)
+    for (const other of others) {
+      const pair = story < other ? `${story} ${other}` : `${other} ${story}`
+      if (seen.has(pair)) continue
+      seen.add(pair)
+      stats.candidatePairs++
+      let matches = 0
+      compare: for (const a of byStory.get(story)!) {
+        for (const b of byStory.get(other)!) {
+          // reports in one language were compared word for word as they came in
+          if (a.lang === b.lang) continue
+          if (++work % 2_000 === 0) await pause()
+          checks++
+          // the first look and the translated look (the two this pass uses) both need 3 words in common
+          if (!threeInCommon(a.english, b.english) && !threeInCommon(a.raw, b.raw)) continue
+          stats.comparisons++
+          if (isSameStory(a.m, b.m) && ++matches >= minMatches) break compare
+        }
+      }
+      if (matches >= minMatches) pairs.push(story < other ? [story, other] : [other, story])
+      if (stats.comparisons >= maxComparisons || checks >= maxChecks) {
+        stats.capped = true
+        stats.pairs = pairs.length
+        return pairs
+      }
+    }
+  }
+  stats.pairs = pairs.length
+  return pairs
+}
+
+/**
+ * The reports of the biggest stories of the last `hours` (at most JOIN_MAX_STORIES stories of 3 reports or more),
+ * each story's earliest and latest JOIN_MEMBERS_EACH_END: what the joining passes read (joinStoriesAcrossLanguages
+ * here, joinStoriesByMeaning in join-meaning.ts). Empty when signals has no story_id column.
+ */
+export async function readStoryMembers(hours = 36): Promise<StoryMember[]> {
+  if (!(await ensureStoryIdColumn())) return []
+  const since = new Date(Date.now() - hours * 60 * 60 * 1000)
+  const result = await db.raw(
+    `WITH big AS (
+       SELECT story_id, count(*) AS size FROM signals
+        WHERE created_at >= ? AND story_id IS NOT NULL AND status IN ('verified', 'pending')
+        GROUP BY story_id HAVING count(*) >= 3
+        ORDER BY count(*) DESC, story_id
+        LIMIT ?
+     ), m AS (
+       SELECT s.id, s.story_id::text AS story, b.size, s.title, s.category, s.severity, s.source_ids[1]::text AS source_id,
+              s.original_urls[1] AS first_url, s.location_name, s.reliability_score, s.tags,
+              COALESCE(s.event_time, s.created_at) AS published_at, trim(s.language) AS language,
+              ST_Y(s.location::geometry) AS lat, ST_X(s.location::geometry) AS lng, trim(s.country_code) AS country_code,
+              row_number() OVER (PARTITION BY s.story_id ORDER BY s.created_at ASC, s.id ASC) AS k_first,
+              row_number() OVER (PARTITION BY s.story_id ORDER BY s.created_at DESC, s.id DESC) AS k_last
+         FROM signals s JOIN big b ON b.story_id = s.story_id
+        WHERE s.status IN ('verified', 'pending') AND s.created_at >= ?
+     )
+     SELECT * FROM m WHERE k_first <= ? OR k_last <= ?`,
+    [since, JOIN_MAX_STORIES, since, JOIN_MEMBERS_EACH_END, JOIN_MEMBERS_EACH_END],
+  )
+  const rows = ((result as { rows?: Array<Record<string, unknown>> } | undefined)?.rows ?? [])
+  return rows.map(r => ({ ...toCandidate(r), story: String(r.story), size: Number(r.size) || 0,
+    country: typeof r.country_code === 'string' && /^[A-Za-z]{2}$/.test(r.country_code.trim()) ? r.country_code.trim().toUpperCase() : null }))
+}
+
+export async function joinStoriesAcrossLanguages(hours = 36): Promise<number> {
+  if (!(await ensureStoryIdColumn())) return 0
+  const started = Date.now()
+  const members = await readStoryMembers(hours)
+  const stats: JoinStats = { stories: 0, members: 0, candidatePairs: 0, comparisons: 0, capped: false, pairs: 0 }
+  let joined = 0
+  for (const [a, b] of await storiesToJoin(members, 2, undefined, { stats })) {
+    const one = members.find(m => m.story === a)
+    const two = members.find(m => m.story === b)
+    if (one && two) joined += await joinStory([one.id, two.id])
+  }
+  // what the run did, for the status file (scripts/ops-status.sh, scraper_process: join_languages)
+  const record = { at: new Date().toISOString(), hours, ...stats, joined, ms: Date.now() - started }
+  await redis.setex(JOIN_RECORD_KEY, 7 * 24 * 60 * 60, JSON.stringify(record)).catch(() => undefined)
+  logger.info(record, 'Stories across languages: joining pass done')
+  return joined
 }
 
 /** The story each of these signals is in (only those in one) */

@@ -94,14 +94,43 @@ const WARM_DAYS = 7
 
 const MEMBER_COLUMNS = `s.id, s.title, s.category::text AS category, s.status::text AS status,
          CASE s.severity::text WHEN 'critical' THEN 5 WHEN 'high' THEN 4 WHEN 'medium' THEN 3 WHEN 'low' THEN 2 ELSE 1 END AS sev_rank,
-         s.reliability_score, s.location_name, s.country_code, s.original_urls, s.created_at, s.verified_at`
+         s.reliability_score, s.location_name, s.country_code, s.original_urls, s.created_at, s.verified_at,
+         trim(s.language) AS language`
+
+/**
+ * The order a story's headline is chosen in: the story list's leads, and the story page's (GET /:id) lead, so the
+ * tools and the site give one story one headline. `m` is the report, `place` and `language` the story's most common
+ * place and language, `newest` its newest report's time; the event-template pattern is a binding (EVENT_TEMPLATE_SQL).
+ *
+ * In English when one of its reports is, then in its most common language, before recency (Dec 5, 2026, evening):
+ * from the morning a recent report led whatever its language, so a French one led the 24-outlet story of Trump
+ * renaming a Californian forest for John Wayne, most of whose reports were English but older; and the story tool
+ * headlined the Fort Hood execution with its first English report, from Dec 2 ("How Donald Trump and Pete Hegseth
+ * derailed ... firing squad execution"), the night he was executed. Among the reports in English, the recent first.
+ */
+export function leadOrderSql(m: string, place: string, language: string, newest: string): string {
+  return `(${m}.title ~ ?) ASC,
+                -- a report placed away from the story's usual place is a local angle (a Cayman outlet's
+                -- "what the US midterms mean for Cayman" led a 229-outlet US story on Nov 6, H-0043)
+                (${m}.location_name IS NOT NULL AND ${place} IS NOT NULL AND ${m}.location_name <> ${place}) ASC,
+                -- the site's language when one of its reports is in it, else the story's most common language: a
+                -- Romanian headline led the 135-outlet story of the Fort Hood shooter's execution on Dec 5, 2026,
+                -- most of whose reports, the recent ones too, were in English or Spanish
+                (${m}.language = 'en') DESC,
+                (${m}.language IS NOT DISTINCT FROM ${language}) DESC,
+                (${m}.created_at >= ${newest} - INTERVAL '6 hours') DESC,
+                (${m}.status = 'verified') DESC,
+                ${m}.reliability_score DESC NULLS LAST,
+                ${m}.created_at DESC`
+}
 
 /**
  * The stories reported since the first binding (newest first, at most
  * MAX_CANDIDATES), each with its size, times, highest severity, usual place
  * and category, every member's links (the most reliable members' first), and
  * a lead: a member with a real headline (not GDELT's "<event> in <place>",
- * the second binding), reported in the story's last 6 hours, verified and
+ * the second binding), reported in the story's last 6 hours, in English if
+ * one of those is (else in the story's most common language), verified and
  * reliable if possible.
  * A story is the signals sharing story_id, or a signal no story has claimed
  * whose links come from at least two addresses.
@@ -162,7 +191,8 @@ export function storyListSql(hasStoryIds: boolean, scope: 'recent' | 'signals' |
              max(sev_rank)                                  AS sev_rank,
              MODE() WITHIN GROUP (ORDER BY location_name)   AS place,
              MODE() WITHIN GROUP (ORDER BY country_code) FILTER (WHERE country_code ~ '^[A-Z]{2}$') AS country,
-             MODE() WITHIN GROUP (ORDER BY category)        AS category
+             MODE() WITHIN GROUP (ORDER BY category)        AS category,
+             MODE() WITHIN GROUP (ORDER BY language)        AS language
         FROM members
        GROUP BY story_key
     ),
@@ -184,14 +214,7 @@ export function storyListSql(hasStoryIds: boolean, scope: 'recent' | 'signals' |
         FROM members m
         JOIN facts f ON f.story_key = m.story_key
        ORDER BY m.story_key,
-                (m.title ~ ?) ASC,
-                -- a report placed away from the story's usual place is a local angle (a Cayman outlet's
-                -- "what the US midterms mean for Cayman" led a 229-outlet US story on Nov 6, H-0043)
-                (m.location_name IS NOT NULL AND f.place IS NOT NULL AND m.location_name <> f.place) ASC,
-                (m.created_at >= f.newest - INTERVAL '6 hours') DESC,
-                (m.status = 'verified') DESC,
-                m.reliability_score DESC NULLS LAST,
-                m.created_at DESC
+                ${leadOrderSql('m', 'f.place', 'f.language', 'f.newest')}
     )
     SELECT f.story_key::text AS story_key, f.size, f.first_seen, f.newest, f.verified_at,
            f.sev_rank, f.place, f.country, f.category, COALESCE(l2.urls, '{}') AS urls,
@@ -881,8 +904,21 @@ export const registerStoryRoutes: FastifyPluginAsync = async (app) => {
            FROM links l CROSS JOIN newest n
           WHERE l.host <> ''
           GROUP BY l.host
+       ),
+       -- its headline, as the story list gives it (leadOrderSql, Dec 5, 2026), from its last two days
+       usual AS (
+         SELECT MODE() WITHIN GROUP (ORDER BY location_name) AS place, MODE() WITHIN GROUP (ORDER BY language) AS language FROM m
+       ),
+       lead AS (
+         SELECT r.id::text AS id, r.title
+           FROM m r CROSS JOIN newest n CROSS JOIN usual u
+          WHERE ${inCountedWindow('r.created_at', 'n.t')}
+          ORDER BY ${leadOrderSql('r', 'u.place', 'u.language', 'n.t')}
+          LIMIT 1
        )
        SELECT m.*,
+              (SELECT id FROM lead)                                             AS lead_id,
+              (SELECT title FROM lead)                                          AS lead_title,
               (SELECT count(*) FROM hosts WHERE recent)                         AS outlets,
               (SELECT array_agg(host ORDER BY host) FROM hosts WHERE recent)    AS outlet_names,
               (SELECT count(*) FROM hosts)                                      AS outlets_all,
@@ -896,7 +932,7 @@ export const registerStoryRoutes: FastifyPluginAsync = async (app) => {
          FROM m
         WHERE position <= ? OR from_end <= ? OR id::text = ?
         ORDER BY created_at ASC, id ASC`,
-      [...scopeParams, ...scopeParams, FIRST_REPORTS, MAX_SIGNALS - FIRST_REPORTS, id],
+      [...scopeParams, ...scopeParams, EVENT_TEMPLATE_SQL, FIRST_REPORTS, MAX_SIGNALS - FIRST_REPORTS, id],
     ) as { rows: Array<Record<string, unknown>> }
     const members = result.rows
     if (members.length === 0) return sendError(reply, 404, 'NOT_FOUND', 'Story not found')
@@ -917,6 +953,10 @@ export const registerStoryRoutes: FastifyPluginAsync = async (app) => {
       success: true,
       data: {
         storyId,
+        /** Its headline: the report the story list leads it with (leadOrderSql; Dec 5, 2026), null for none */
+        lead: typeof members[0]!.lead_id === 'string' && typeof members[0]!.lead_title === 'string'
+          ? { id: members[0]!.lead_id, title: members[0]!.lead_title }
+          : null,
         /** Reports in the story (more than `signals` holds when it's big) */
         size: total,
         /** Websites that carried it in its last two days, from every report's links (lib/story-window.ts) */
@@ -964,6 +1004,8 @@ export const registerStoryRoutes: FastifyPluginAsync = async (app) => {
             verifiedAt:       iso(m.verified_at),
             /** 1 for the first report; gaps show where reports were left out */
             position:         Number(m.position) || null,
+            /** its outlet's language, two letters (Dec 5, 2026: the story tool's headline is the first in English) */
+            language:         typeof m.language === 'string' ? m.language.trim() : null,
           }
         }),
       },

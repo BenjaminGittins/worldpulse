@@ -33,7 +33,7 @@ describe('the title and description', () => {
 
   it('agree on the home page, /llms.txt, /developers and the app manifest', () => {
     expect(read('app/page.tsx')).toContain('"World news with how many independent outlets reported each story, and which ones.')
-    expect(read('app/llms.txt/route.ts')).toContain('> WorldPulse shows how many independent newsrooms reported each world story, and which ones.')
+    expect(read('lib/llms-text.ts')).toContain('> WorldPulse shows how many independent newsrooms reported each world story, and which ones.')
     expect(read('app/developers/page.tsx')).toContain('World stories with how many independent outlets reported each')
     const manifest = JSON.parse(read('../public/manifest.json')) as { name: string; description: string }
     expect(manifest.name).toBe('WorldPulse')

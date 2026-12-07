@@ -50,6 +50,15 @@ const ARABIC_MONTHS: Readonly<Record<string, number>> = {
   شباط: 2, اذار: 3, نيسان: 4, ايار: 5, حزيران: 6, تموز: 7, اب: 8, ايلول: 9,
 }
 
+/**
+ * Hindi month names (Dec 6, 2026: Mongabay Hindi dates its items "03 दिसम्बर 2026 12:48:28 +0000"), with and without
+ * the nasal sign's other spelling; the dot under "फ़" (nukta) is dropped before the look-up
+ */
+const HINDI_MONTHS: Readonly<Record<string, number>> = {
+  जनवरी: 1, फरवरी: 2, मार्च: 3, अप्रैल: 4, अप्रेल: 4, मई: 5, जून: 6, जुलाई: 7, अगस्त: 8,
+  सितंबर: 9, सितम्बर: 9, अक्टूबर: 10, अक्तूबर: 10, नवंबर: 11, नवम्बर: 11, दिसंबर: 12, दिसम्बर: 12,
+}
+
 /** The Levant's four months of two words, read as one */
 const LEVANT_PAIRS: ReadonlyArray<readonly [RegExp, string]> = [
   [/كانون\s+الثاني/g, 'يناير'], [/تشرين\s+الاول/g, 'اكتوبر'], [/تشرين\s+الثاني/g, 'نوفمبر'], [/كانون\s+الاول/g, 'ديسمبر'],
@@ -59,6 +68,8 @@ const LEVANT_PAIRS: ReadonlyArray<readonly [RegExp, string]> = [
 export function monthNumber(word: string): number {
   const arabic = plainArabic(word)
   if (ARABIC_MONTHS[arabic]) return ARABIC_MONTHS[arabic]
+  const hindi = word.normalize('NFD').replace(/़/g, '')
+  if (HINDI_MONTHS[hindi]) return HINDI_MONTHS[hindi]
   const w = word.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\.$/, '')
   if (!/^[a-z]{3,12}$/.test(w)) return 0
   return MONTH_STEMS[w.slice(0, 4)] ?? MONTH_STEMS[w.slice(0, 3)] ?? 0
@@ -219,13 +230,14 @@ function at(y: number, mo: number, d: number, c: Clock | null, opts: FeedDateOpt
 
 /** "04 dic 2026 13:28:05 +0100", "4 December 2026 - 21:10", "04 ديسمبر 2026 09:36 م", "Dic 04, 2026 10:00" */
 function namedMonth(s: string, opts: FeedDateOptions): number | null {
-  const dayFirst = /(\d{1,2})\.?\s+(\p{L}+)\.?,?\s+(\d{4})/u.exec(s)
+  // A month's word may carry vowel signs (Hindi "दिसम्बर"), so marks are read as part of it
+  const dayFirst = /(\d{1,2})\.?\s+(\p{L}[\p{L}\p{M}]*)\.?,?\s+(\d{4})/u.exec(s)
   if (dayFirst && monthNumber(dayFirst[2])) {
     const rest = s.slice(dayFirst.index + dayFirst[0].length)
     const c = clock(rest)
     return at(Number(dayFirst[3]), monthNumber(dayFirst[2]), Number(dayFirst[1]), c, opts, c ? c.rest : rest)
   }
-  const monthFirst = /(\p{L}+)\.?\s+(\d{1,2}),?\s+(\d{4})/u.exec(s)
+  const monthFirst = /(\p{L}[\p{L}\p{M}]*)\.?\s+(\d{1,2}),?\s+(\d{4})/u.exec(s)
   if (monthFirst && monthNumber(monthFirst[1])) {
     const rest = s.slice(monthFirst.index + monthFirst[0].length)
     const c = clock(rest)

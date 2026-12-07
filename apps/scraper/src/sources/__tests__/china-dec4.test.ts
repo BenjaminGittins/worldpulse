@@ -61,8 +61,14 @@ describe("China's round (Dec 4, 2026)", () => {
   })
 
   it('leaves out the outlets whose terms or answers keep them out', () => {
-    // Eastmoney, left out for barring links, came in on Dec 5 (Devon: "Let them in"; china-dec5.test.ts)
-    for (const host of ['36kr.com', 'geekpark.net', 'sspai.com', 'rfa.org', 'cnbeta.com', 'solidot.org',
+    // Eastmoney, left out for barring links, came in on Dec 5 (Devon: "Let them in"; china-dec5.test.ts), and People's
+    // Daily, whose feeds stopped, is read from its channels' sitemaps on www.people.cn (china-people-daily-dec5.test.ts).
+    // cnBeta and Solidot, left out for rewriting other outlets' reports, came in on Dec 6 as aggregators (Devon, 5:20 PM:
+    // "Add cnBeta and Solidot to the Chinese sources"; sources-sweep-dec6b.test.ts). The Paper (thepaper.cn) stays out
+    // though the headline reader could now read its sitemaps (Devon, Dec 6, 5:53 PM: "Keep it out"): its user
+    // agreement (4.11) bars connecting third-party tools or services to the site without written permission, and counts
+    // anyone reading it through RSS or an outside API as a user
+    for (const host of ['36kr.com', 'geekpark.net', 'sspai.com', 'rfa.org',
       'cgtn.com/subscribe/rss/section/china.xml', 'sohu.com', 'people.com.cn', 'thepaper.cn']) {
       expect(NEWS_SOURCE_REGISTRY.filter(s => s.feedUrl.includes(host)), host).toHaveLength(0)
     }

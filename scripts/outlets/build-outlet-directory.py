@@ -10,7 +10,9 @@ cover a crisis from abroad).
 
 From two files:
 - apps/scraper/src/sources/news-rss.ts, the feeds (name, feed address, home
-  country, the state-media label);
+  country, the state-media label), with config/feeds/news-feeds.json laid over
+  them (Dec 5, 2026: feeds added, changed or taken out there reach the collector
+  with no rebuild; apps/scraper/src/sources/feed-file.ts reads it the same way);
 - scripts/outlets/outlet-kinds.json, kept by hand: each feed's kind (a feed
   not listed is a national outlet), names and websites where the feed's own
   differ, and well-known outlets WorldPulse sees through GDELT but doesn't
@@ -28,6 +30,7 @@ import json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FEEDS = os.path.join(ROOT, 'apps', 'scraper', 'src', 'sources', 'news-rss.ts')
+FEED_FILE = os.path.join(ROOT, 'config', 'feeds', 'news-feeds.json')
 KINDS = os.path.join(ROOT, 'scripts', 'outlets', 'outlet-kinds.json')
 OUT = os.path.join(ROOT, 'apps', 'api', 'src', 'lib', 'outlet-directory.ts')
 HISTORY_OUT = os.path.join(ROOT, 'apps', 'api', 'src', 'lib', 'feed-history.ts')
@@ -46,6 +49,48 @@ def unescape(s):
     return re.sub(r"\\(.)", r"\1", s)
 
 
+def file_entries():
+    """config/feeds/news-feeds.json's entries, each id once (the first kept, as the collector does); [] without the file"""
+    try:
+        doc = json.load(open(FEED_FILE, encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    entries = doc.get('feeds') if isinstance(doc, dict) else None
+    out, seen = [], set()
+    for e in entries if isinstance(entries, list) else []:
+        if isinstance(e, dict) and isinstance(e.get('id'), str) and e['id'] not in seen:
+            seen.add(e['id'])
+            out.append(e)
+    return out
+
+
+def over_file(rows, fields, new_needs, day_of=None):
+    """rows (each a dict with 'id') with the feed file laid over them: an entry with "remove": true takes its feed out;
+    one for a listed feed changes the fields it gives (fields: row key -> the file's field); a new one with every field
+    in new_needs is added after the rest (day_of: the row's 'day' from the entry's "added")"""
+    by_id = {r['id']: r for r in rows}
+    order = [r['id'] for r in rows]
+    for e in file_entries():
+        i = e['id']
+        if e.get('remove') is True:
+            if i in by_id:
+                del by_id[i]
+                order.remove(i)
+            continue
+        if i in by_id:
+            for k, src in fields.items():
+                if isinstance(e.get(src), str):
+                    by_id[i][k] = e[src]
+        elif all(isinstance(e.get(src), str) for src in new_needs):
+            by_id[i] = {'id': i, **{k: e[src] if isinstance(e.get(src), str) else None for k, src in fields.items()}}
+            if day_of:
+                by_id[i]['day'] = e['added'] if isinstance(e.get('added'), str) else ''
+                if not by_id[i]['day']:
+                    print(f'  {i}: no "added" day in the feed file, so the feed history counts it as a base feed')
+            order.append(i)
+    return [by_id[i] for i in order]
+
+
 def feeds():
     text = open(FEEDS, encoding='utf-8').read()
     body = text[text.index('export const NEWS_SOURCE_REGISTRY'):]
@@ -57,7 +102,8 @@ def feeds():
             return unescape(f.group(1)) if f else None
         out.append({'id': m.group(1), 'name': field('name'), 'feed': field('feedUrl') or '',
                     'bias': field('biasLabel'), 'country': field('countryCode'), 'language': field('language')})
-    return out
+    return over_file(out, {'name': 'name', 'feed': 'feedUrl', 'bias': 'biasLabel', 'country': 'countryCode',
+                           'language': 'language'}, ('name', 'feedUrl', 'countryCode'))
 
 
 def site_of_feed(url):
@@ -105,7 +151,12 @@ def dated_feeds():
             loc = re.match(r"\s*defaultLocation:\s*" + STR, line)
             if loc and out[-1]['home'] is None:
                 out[-1]['home'] = unescape(loc.group(1))
-    return out
+    rows = over_file(out, {'country': 'countryCode', 'home': 'defaultLocation'}, ('countryCode', 'defaultLocation'),
+                     day_of=True)
+    for r in rows:
+        r['country'] = (r['country'] or '').upper() or None
+        r.setdefault('day', '')
+    return rows
 
 
 def country_names():
@@ -219,7 +270,7 @@ def main():
     ids = {r['id'] for r in rows}
     unknown = sorted(set(kind_of) - ids) + sorted(set(conf.get('state', [])) - ids) + sorted(set(conf.get('hosts', {})) - ids)
     if unknown:
-        sys.exit(f'outlet-kinds.json names feeds that news-rss.ts does not have: {unknown}')
+        sys.exit(f'outlet-kinds.json names feeds that news-rss.ts and the feed file do not have: {unknown}')
 
     directory, why = {}, {}
     def put(host, entry, source):

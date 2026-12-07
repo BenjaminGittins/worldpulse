@@ -788,6 +788,9 @@ const UKRAINIAN: Rule[] = [
   r('вільнюс(?:а|і|у|ом)?', 'Vilnius'), r('варшав(?:а|и|і|у|ою)', 'Warsaw'), r('праг(?:а|и|і|у|ою)|празі', 'Prague'),
   r('будапешт(?:а|і|у|ом)?', 'Budapest'), r('бухарест(?:а|і|у|ом)?', 'Bucharest'), r('белград(?:а|і|у|ом)?', 'Belgrade'),
   r('нью-йорк(?:а|у|ом)?', 'New York'), r('сеул(?:а|і|у|ом)?', 'Seoul'), r('тель-авів(?:а|і|у|ом)?', 'Tel Aviv'),
+  // Dec 6, 2026 live read: UNN's "Хусити атакували ... Al Faisaliah Tower у Ер-Ріяді" sat at Tehran (Riyadh was not in the list)
+  r('(?:ер-)?ріяд(?:а|і|у|ом)?', 'Riyadh'), r('джидд(?:а|и|і|у|ою)', 'Jeddah'), r('дубай|дубаї|дубая', 'Dubai'),
+  r('абу-дабі', 'Abu Dhabi'), r('бейрут(?:а|і|у|ом)?', 'Beirut'), r('амман(?:а|і|у|ом)?', 'Amman'),
   r('сектор(?:а|і|у|ом)?\\s+газ(?:а|и|і)', 'Gaza'), cs('Газ(?:а|и)', 'Gaza'),
   r('російськ\\p{L}*', 'Russian'), r('українськ\\p{L}*', 'Ukrainian'), r('американськ\\p{L}*', 'United States'),
 ]
@@ -1543,6 +1546,46 @@ const KHMER: Rule[] = [
   kh('អង់គ្លេស', 'United Kingdom'), kh('អាល្លឺម៉ង់', 'Germany'), kh('អូស្ត្រាលី', 'Australia'),
 ]
 
+/**
+ * Afaan Oromoo, Tigrinya and Afar (Dec 6, 2026; Devon, Dec 5, 11:38 PM: "Add feeds in the missing languages"): Fana's
+ * desks in them, the lists' first feeds in these three of Ethiopia's working languages. Oromo and Afar write in Latin
+ * letters and join their endings to a name ("Finfinneetti", in Addis Ababa; "Itiyoppiyak", from Ethiopia), so a name
+ * is read from its start and the whole word taken. Tigrinya writes in Ge'ez letters, as Amharic does, with spellings
+ * of its own ("መቐለ", Mekelle; "ኣዲስ ኣበባ"; "ግብጺ", Egypt) and its little words "ብ", "ን" and "ከም" joined to the front.
+ * The spellings are the ones the desks use, counted on 80 of each desk's stories: Fana's Oromo desk writes Ethiopia
+ * "Itiyoophiyaa" (245 times) and "Itoophiyaa" (25), Addis Ababa "Finfinnee" (202); its Afar desk "Itiyoppiya" and
+ * "Qafar" (the Afar). The Afar Region is read as Semera, its capital (the place-finder has no Afar Region to place),
+ * as Punjabi's Punjab is read as Chandigarh. Somaalee, in Oromo, is Ethiopia's Somali Region; Somalia is "Somaaliyaa". Left out: Oromo
+ * "Iraan" (Iran: not used by the desk, and too near "irraa", from), the Afar names of Djibouti and Eritrea (not found
+ * in the desk's stories).
+ */
+const tg = (alts: string, as: string): Rule => [new RegExp(`${HB}(?:[ብንከ]|ከም)?(?:${alts})[\\p{L}\\p{M}]*`, 'gu'), as]
+const OROMO: Rule[] = [
+  agi('itiyoophiya|itoophiya', 'Ethiopia'), agi('finfinnee', 'Addis Ababa'), agi('oromiyaa', 'Oromia'), agi('amaaraa', 'Amhara'),
+  agi('tigiraay|tigraay', 'Tigray'), agi('afaar', 'Semera'), agi('somaalee', 'Somali Region'), agi('jimmaa', 'Jimma'),
+  agi('naqamtee', 'Nekemte'), agi('hawaasaa', 'Hawassa'), agi('harar', 'Harar'), agi('dirr?ee?\\s+dhawaa', 'Dire Dawa'),
+  agi('baahir\\s+daar', 'Bahir Dar'), agi('gondar|gondor', 'Gondar'),
+  agi('sudaan\\s+kibbaa', 'South Sudan'), agi('sudaan', 'Sudan'), agi('ertiraa|eritiraa', 'Eritrea'), agi('jibuutii', 'Djibouti'),
+  agi('somaaliyaa', 'Somalia'), agi('keeniyaa|keenyaa', 'Kenya'), agi('masrii|gibxii', 'Egypt'),
+  agi('ameerikaa', 'United States'), agi('chaayinaa', 'China'), agi('raashiyaa|ruusiyaa', 'Russia'), agi('yuu?kireen', 'Ukraine'),
+  agi("israa['’ʼ]?e?el|israa['’ʼ]?iil", 'Israel'), agi('gaazaa', 'Gaza'), agi('hindii', 'India'),
+  agi('ingilaandi|biriteen', 'United Kingdom'), agi('jarmanii?', 'Germany'), agi('faransaay', 'France'),
+]
+const TIGRINYA: Rule[] = [
+  tg('ኢትዮጵያ', 'Ethiopia'), tg('ኣዲስ ኣበባ|አዲስ አበባ', 'Addis Ababa'), tg('ትግራይ', 'Tigray'), tg('መቐለ|መቀሌ', 'Mekelle'),
+  tg('ኣምሓራ|አማራ', 'Amhara'), tg('ኦሮሚያ|ኦሮምያ', 'Oromia'), tg('ዓፋር', 'Semera'), tg('ኣኽሱም|ኣክሱም', 'Axum'),
+  tg('ዓዲግራት', 'Adigrat'), tg('ዓድዋ', 'Adwa'), tg('ሑመራ', 'Humera'), tg('ኣላማጣ', 'Alamata'),
+  tg('ኤርትራ', 'Eritrea'), tg('ኣስመራ', 'Asmara'), tg('ደቡብ ሱዳን', 'South Sudan'), tg('ሱዳን', 'Sudan'), tg('ግብጺ', 'Egypt'),
+  tg('ሶማልያ|ሶማሊያ', 'Somalia'), tg('ኬንያ', 'Kenya'), tg('ጅቡቲ', 'Djibouti'),
+  tg('ኣሜሪካ|ኣመሪካ|አሜሪካ', 'United States'), tg('ቻይና', 'China'), tg('ሩስያ|ሩሲያ', 'Russia'), tg('እስራኤል', 'Israel'),
+  tg('ዩክሬን', 'Ukraine'), tg('እንግሊዝ|ብሪጣንያ', 'United Kingdom'),
+]
+const AFAR: Rule[] = [
+  agi('itiyoppiya', 'Ethiopia'), agi('addis\\s+ababa', 'Addis Ababa'), agi('qafar', 'Semera'), agi('samara', 'Semera'),
+  agi('oromiya', 'Oromia'), agi('amhaara|amaara', 'Amhara'), agi('tigray', 'Tigray'),
+  agi('ameerika', 'United States'), agi('ruusiya', 'Russia'),
+]
+
 export const LOCAL_NAMES: Record<string, Rule[]> = {
   ja: JAPANESE, zh: CHINESE, th: THAI,
   hi: HINDI,
@@ -1558,6 +1601,7 @@ export const LOCAL_NAMES: Record<string, Rule[]> = {
   ha: HAUSA,
   ps: PASHTO, km: KHMER, ku: KURDISH, yo: YORUBA,
   ig: IGBO, ff: FULFULDE, lo: LAO, bo: TIBETAN,
+  om: OROMO, ti: TIGRINYA, aa: AFAR,
 }
 
 /** The text with its language's place names in English and its look-alike words blanked out, for finding its place */

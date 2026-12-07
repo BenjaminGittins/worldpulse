@@ -76,6 +76,8 @@ const nextConfig = {
                 'https://*.maptiler.com',
                 'https://celestrak.org',
                 'https://gibs.earthdata.nasa.gov',
+                // NASA's picture catalogue, for a story's place before and after (lib/sat-before-after.ts)
+                'https://cmr.earthdata.nasa.gov',
                 // the weather satellites' clouds (NOAA nowCOAST's map service, lib/map-clouds.ts)
                 'https://nowcoast.noaa.gov',
                 // Sentry error reporting (*.ingest.sentry.io for any org)
@@ -90,8 +92,8 @@ const nextConfig = {
               // MapLibre GL JS requires Web Workers + blob: for tile decoding
               "worker-src 'self' blob:",
               "child-src 'self' blob:",
-              // (same as src/middleware.ts: our embed widget, the /cameras players)
-              "frame-src 'self' https://embed.windy.com https://www.earthcam.com",
+              // (same as src/middleware.ts: our embed widget, the /cameras players, the map's live TV channels)
+              "frame-src 'self' https://embed.windy.com https://www.earthcam.com https://www.youtube-nocookie.com",
               "object-src 'none'",
               "base-uri 'self'",
             ].join('; '),

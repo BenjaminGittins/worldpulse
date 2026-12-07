@@ -693,17 +693,14 @@ async function run() {
     ON bookmarks(user_id, post_id)
   `)
 
-  // idx_signals_tags_trgm: expression trgm index so that
-  //   array_to_string(tags, ' ') ILIKE ?
-  // uses a GIN bitmap scan instead of a seqscan.  Required by autocomplete.
+  // idx_signals_tags_trgm is no longer made (Dec 5, 2026; Devon: "just remove the unused indexes"). It was a
+  // GIN trigram index on immutable_array_to_string(tags, ' '), meant for an autocomplete that matched
+  // array_to_string(tags, ' ') ILIKE ?, but no query uses that expression: 0 scans from Dec 2 to Dec 5 while
+  // every new report wrote to it (257 MB). scripts/server-deploy.sh step 1a3 drops it once, concurrently.
   await db.raw(`
     CREATE OR REPLACE FUNCTION immutable_array_to_string(arr text[], sep text)
     RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS
     $fn$ SELECT array_to_string(arr, sep) $fn$
-  `)
-  await db.raw(`
-    CREATE INDEX IF NOT EXISTS idx_signals_tags_trgm
-    ON signals USING gin(immutable_array_to_string(tags, ' ') gin_trgm_ops)
   `)
 
   // ── Expanded source coverage (Phase 7 — closing Crucix feed gap) ──────────

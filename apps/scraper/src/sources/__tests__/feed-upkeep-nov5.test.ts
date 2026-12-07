@@ -110,8 +110,8 @@ describe('feed upkeep (Nov 5, 2026)', () => {
     expect(['BB', 'ME', 'HT', 'BW', 'EC'].map(read)).toEqual([3, 6, 4, 2, 3])
     // and the places with a site down, or one that turns the server away for now, have one more
     // (Tanzania's fourth, HabariLEO, came Nov 18; Jamhuri, Global Publishers and Michuzi Nov 19; Uganda's fifth, SoftPower
-    // News, Nov 21)
-    expect(['PR', 'UG', 'TZ'].map(read)).toEqual([3, 5, 7])
+    // News, Nov 21, and its sixth, Watchdog Uganda, Dec 6)
+    expect(['PR', 'UG', 'TZ'].map(read)).toEqual([3, 6, 7])
   })
 })
 

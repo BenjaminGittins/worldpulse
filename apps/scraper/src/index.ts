@@ -24,7 +24,8 @@ import { extractGeo, geocodePlace, placeFromText } from './pipeline/geo'
 import { isStaleItem } from './pipeline/freshness'
 import { decodeEntities, cleanUrl, withoutOutletName, articleSummary, storyPostText } from './pipeline/text'
 import { dedup } from './pipeline/dedup'
-import { correlateSignal, confirmMergedArticle, RELIABILITY_CEILING, ensureTitleSearchIndex, warmRecentWords, warmRecentTitles } from './pipeline/correlate'
+import { correlateSignal, confirmMergedArticle, RELIABILITY_CEILING, ensureTitleSearchIndex, warmRecentWords, warmRecentTitles, joinStoriesAcrossLanguages } from './pipeline/correlate'
+import { joinStoriesByMeaning, undoMeaningJoins } from './pipeline/join-meaning'
 import type { CorrelationCandidate } from './pipeline/correlate'
 import { computeTrending } from './pipeline/trending'
 import { backfillUnprocessed } from './backfill'
@@ -45,6 +46,7 @@ import { signalsHavePublishedAt, publishedAtFor, backfillRecentPublishedAt, sour
 import { independentReports, isCopyOf } from './pipeline/independence'
 import { ensureStoryIdColumn } from './pipeline/stories'
 import { startEditor, catchUpEditor } from './pipeline/editor'
+import { checkCountryPin, startTownLists } from './pipeline/wikidata-towns'
 import { startSecondReads } from './pipeline/second-read'
 import { startSecondOutlets } from './pipeline/second-outlet'
 import { verifyArchive } from './pipeline/archive-outlets'
@@ -205,6 +207,25 @@ async function bootstrap() {
     .then(ok => { if (ok) logger.info('signals.story_id ready') })
     .catch(() => {})
 
+  // Stories told in two languages and grouped as two (pipeline/correlate.ts joinStoriesAcrossLanguages, Dec 5, 2026):
+  // joined 10 minutes after start, once the reader has warmed up, and every 3 hours. Then by meaning, in any
+  // language (pipeline/join-meaning.ts, Dec 6, 2026: the model runs in a process of its own for the pass; it joins
+  // with MEANING_JOIN_LIVE, on since its runs were read, and records each run either way)
+  let joining = false
+  const joinAcrossLanguages = () => {
+    if (joining) return
+    joining = true
+    joinStoriesAcrossLanguages()
+      .then(rows => { if (rows > 0) logger.info({ rows }, 'Stories told in two languages joined into one') })
+      .catch(err => logger.warn({ err }, 'Joining stories across languages failed (non-fatal)'))
+      .then(() => joinStoriesByMeaning())
+      .then(r => { if (r.joined > 0) logger.info(r, 'Stories in two languages joined by meaning') })
+      .catch(err => logger.warn({ err }, 'Joining stories by meaning failed (non-fatal)'))
+      .finally(() => { joining = false })
+  }
+  setTimeout(joinAcrossLanguages, 10 * 60_000).unref?.()
+  setInterval(joinAcrossLanguages, 3 * 60 * 60_000).unref?.()
+
   // One-off data repairs (bounded and idempotent, see pipeline/repairs.ts)
   fixLocalhostUploadUrls()
     .then(posts => { if (posts > 0) logger.info({ posts }, 'Repair: pointed old upload URLs at the public site') })
@@ -215,6 +236,17 @@ async function bootstrap() {
   splitHelicopterCrashStories()
     .then(rows => { if (rows > 0) logger.info({ rows }, "Repair: Oregon's and Uttarakhand's helicopter crashes out of Bosnia's story") })
     .catch(err => logger.warn({ err }, 'Helicopter story split failed (non-fatal)'))
+  // Dec 6, 2026: the first live run of the joining by meaning (7:17 AM ET) joined whole stories under their oldest
+  // report, strays included (the Turkish story holding Russia's nuclear accident and three Turkish fires became the id
+  // of China's tunnel fire story). Its joins are undone once; the pass joins again, report by report, 10 minutes on.
+  runOnce('repair:meaning-joins-redo:2026-12-06', () => undoMeaningJoins(new Date('2026-12-06T12:15:00Z')))
+    .then(rows => { if (rows) logger.info({ rows }, 'Repair: the first joins by meaning undone, to be made again report by report') })
+    .catch(err => logger.warn({ err }, 'Undoing the first joins by meaning failed (non-fatal)'))
+  // ...and the second run (8:16 AM ET) moved a story's reports from before the hours it reads along with it, so
+  // the Turkish story's Russian nuclear accident (Dec 4) went into the tunnel fire story again: undone once more
+  runOnce('repair:meaning-joins-redo:2026-12-06b', () => undoMeaningJoins(new Date('2026-12-06T13:10:00Z')))
+    .then(rows => { if (rows) logger.info({ rows }, 'Repair: the joins by meaning of 8:16 AM ET undone, to be made again') })
+    .catch(err => logger.warn({ err }, 'Undoing the joins by meaning of 8:16 AM failed (non-fatal)'))
   undoTemplateCorroboration()
     .then(rows => { if (rows > 0) logger.info({ rows }, 'Repair: GDELT event-label signals back to pending') })
     .catch(err => logger.warn({ err }, 'GDELT template repair failed (non-fatal)'))
@@ -303,6 +335,10 @@ async function bootstrap() {
   // Other outlets' reports of medium-and-above stories only one outlet carries,
   // found in GDELT's news index (plan 0s3)
   startSecondOutlets()
+  // The bigger town list (pipeline/wikidata-towns.ts, Dec 7, 2026): the towns of each country Wikidata knows, asked for
+  // two countries every 10 minutes from 20 minutes after the start, and the stories pinned at their country checked
+  // against them once a minute. Recording only: it notes the town it would pin, and changes no pin
+  startTownLists()
   // Once: the April–May archive's one-outlet reports matched with the other
   // outlets' reports of the same days (Devon, Oct 22: "verify April–May now by
   // running the outlet matching over those weeks … PROCEED"). A few minutes
@@ -963,6 +999,9 @@ async function storeArticleGroup(topicHash: string, articles: RawArticle[], held
     .returning('*')
   // This report holds these articles now: the other reader won't store them again
   await claims.keep(String(signal.id)).catch(() => {})
+  // A story pinned at its country: the bigger town list looks for its town (pipeline/wikidata-towns.ts; recording only,
+  // in memory here, checked once a minute)
+  checkCountryPin({ id: String(signal.id), title, body: primary.body, countryCode: geo.countryCode, name: geo.name })
 
   // ── Gemini intelligence enrichment (async, non-blocking) ──
   if (geminiEnabled) {

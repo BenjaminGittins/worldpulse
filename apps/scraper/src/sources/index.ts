@@ -94,7 +94,7 @@ import { startLloydsListPoller } from './lloyds-list'
 import { startFactChecksPoller } from './fact-checks'
 import { startWorldBankWdiPoller } from './worldbank-wdi'
 import { startCommodityWatch } from '../commodity/watch'
-import { startNewsRssPoller, NEWS_SOURCE_REGISTRY } from './news-rss'
+import { startNewsRssPoller, NEWS_SOURCE_REGISTRY, FEED_FILE } from './news-rss'
 
 export type OsintCleanupFn = () => void
 
@@ -417,6 +417,11 @@ export function startOsintPollers(
   for (const [id, name, slug] of ALL_SOURCES_REGISTRY) {
     watchdog.register(id, name, slug)
   }
+  // The feed file's later changes (feed-file.ts, Dec 5, 2026): a feed it adds is watched, one it takes out isn't
+  FEED_FILE.onChange(change => {
+    for (const src of change.added) watchdog.register(src.id, src.name, src.id)
+    for (const id of change.removed) watchdog.unregister(id)
+  })
 
   // Start the watchdog cron — fires every 4 minutes, heartbeats any source
   // whose last_seen is >8 min stale (22-min buffer before the 30-min stale cutoff)

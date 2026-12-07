@@ -31,6 +31,20 @@ const HAN: Entry[] = [
   ['陕西', 'Shaanxi'], ['陝西', 'Shaanxi'], ['甘肃', 'Gansu'], ['甘肅', 'Gansu'], ['贵州', 'Guizhou'], ['貴州', 'Guizhou'],
   ['广西', 'Guangxi'], ['廣西', 'Guangxi'], ['江西', 'Jiangxi'], ['安徽', 'Anhui'], ['宁夏', 'Ningxia'], ['寧夏', 'Ningxia'],
   ['青海', 'Qinghai'],
+  // the provincial capitals and other large cities of mainland China (Dec 5, 2026: People's Daily's provincial
+  // channels, read by the headline reader, name them more often than their province)
+  ['济南', 'Jinan'], ['濟南', 'Jinan'], ['石家庄', 'Shijiazhuang'], ['石家莊', 'Shijiazhuang'], ['长沙', 'Changsha'],
+  ['長沙', 'Changsha'], ['合肥', 'Hefei'], ['南宁', 'Nanning'], ['南寧', 'Nanning'], ['昆明', 'Kunming'], ['南昌', 'Nanchang'],
+  ['福州', 'Fuzhou'], ['太原', 'Taiyuan'], ['乌鲁木齐', 'Urumqi'], ['烏魯木齊', 'Urumqi'], ['拉萨', 'Lhasa'], ['拉薩', 'Lhasa'],
+  ['贵阳', 'Guiyang'], ['貴陽', 'Guiyang'], ['兰州', 'Lanzhou'], ['蘭州', 'Lanzhou'], ['呼和浩特', 'Hohhot'], ['哈尔滨', 'Harbin'],
+  ['哈爾濱', 'Harbin'], ['长春', 'Changchun'], ['長春', 'Changchun'], ['海口', 'Haikou'], ['西宁', 'Xining'], ['西寧', 'Xining'],
+  ['银川', 'Yinchuan'], ['銀川', 'Yinchuan'], ['郑州', 'Zhengzhou'], ['鄭州', 'Zhengzhou'], ['沈阳', 'Shenyang'],
+  ['瀋陽', 'Shenyang'], ['沈陽', 'Shenyang'], ['大连', 'Dalian'], ['大連', 'Dalian'], ['青岛', 'Qingdao'], ['青島', 'Qingdao'],
+  ['厦门', 'Xiamen'], ['廈門', 'Xiamen'], ['宁波', 'Ningbo'], ['寧波', 'Ningbo'], ['温州', 'Wenzhou'], ['溫州', 'Wenzhou'],
+  // Dec 7, 2026 live read: Phoenix's fireworks-factory explosion in Pingxiang (Jiangxi) had no pin
+  ['萍乡', 'Pingxiang'], ['萍鄉', 'Pingxiang'], ['无锡', 'Wuxi'], ['無錫', 'Wuxi'], ['佛山', 'Foshan'], ['东莞', 'Dongguan'],
+  ['東莞', 'Dongguan'], ['珠海', 'Zhuhai'], ['唐山', 'Tangshan'], ['烟台', 'Yantai'], ['煙台', 'Yantai'], ['洛阳', 'Luoyang'],
+  ['洛陽', 'Luoyang'], ['徐州', 'Xuzhou'], ['常州', 'Changzhou'], ['泉州', 'Quanzhou'], ['惠州', 'Huizhou'],
   // Japan
   ['東京', 'Tokyo'], ['大阪', 'Osaka'], ['京都', 'Kyoto'], ['沖縄', 'Okinawa'], ['福岡', 'Fukuoka'], ['名古屋', 'Nagoya'],
   ['横浜', 'Yokohama'], ['神戸', 'Kōbe'], ['埼玉', 'Saitama'], ['神奈川', 'Kanagawa Prefecture'], ['愛知', 'Aichi Prefecture'],
@@ -43,9 +57,14 @@ const HAN: Entry[] = [
   ['秋田市', 'Akita'], ['長野県', 'Nagano Prefecture'], ['長野市', 'Nagano Prefecture'], ['岡山県', 'Okayama'], ['岡山市', 'Okayama'],
 ]
 // what follows a name that makes it something else: Beijing time, the Golden Gate Bridge, the Shanghai Cooperation
-// Organisation; and what comes before: the Badain Jaran desert ("巴丹吉林")
-const HAN_NOT_AFTER: Record<string, string[]> = { '北京': ['时间', '時間'], '金门': ['大桥', '大橋'], '金門': ['大桥', '大橋'], '上海': ['合作'] }
-const HAN_NOT_BEFORE: Record<string, string[]> = { '吉林': ['巴丹'] }
+// Organisation, 5G's "massive connectivity" (大连接); and what comes before: the Badain Jaran desert ("巴丹吉林"), a
+// river's or a country's outlet to the sea and a boast (出海口, 夸下海口), the politician Li Changchun (李长春)
+const HAN_NOT_AFTER: Record<string, string[]> = {
+  '北京': ['时间', '時間'], '金门': ['大桥', '大橋'], '金門': ['大桥', '大橋'], '上海': ['合作'], '大连': ['接'], '大連': ['接'],
+}
+const HAN_NOT_BEFORE: Record<string, string[]> = {
+  '吉林': ['巴丹'], '海口': ['出', '下'], '长春': ['李'], '長春': ['李'],
+}
 
 // Korean: read where no syllable comes before ("세계대전", a world war, is not Daejeon), nor after a by-product
 const HANGUL: Entry[] = [

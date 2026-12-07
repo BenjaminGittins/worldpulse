@@ -292,22 +292,42 @@ services:
       AIS_STREAM_API_KEY: ${AIS_STREAM_API_KEY:-}
       # WTI oil from the EIA's open data instead of Yahoo Finance (CM6; a free key, Devon's)
       EIA_API_KEY:        ${EIA_API_KEY:-}
+      # The feed file (Dec 5, 2026; apps/scraper/src/sources/feed-file.ts): news feeds added, changed or taken
+      # out with no rebuild and no restart, read before every 30-minute cycle
+      NEWS_FEED_FILE:     /app/config/feeds/news-feeds.json
     volumes:
       - models_data:/app/models
+      # The folder, not the file: a deploy's git reset puts a new file there, which a file mount wouldn't show
+      - ./config/feeds:/app/config/feeds:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
       - wp_net
     logging: *default-logging
+    # The scraper's own heap (Dec 7, 2026; Devon, 10:10 AM ET: "Yes on both"):
+    # 1 GB of old space instead of the Dockerfile's 604 MB. It stopped on Dec 6
+    # and on Dec 7 at 11:29 UTC with no error recorded (scraper:last_crash) and
+    # no kernel kill (oom_kills_24h), 517 MB of heap in use 5 minutes before,
+    # most likely at that cap as reports rose to 5,000 an hour. Set here, not in
+    # apps/scraper/Dockerfile, because the image copies its own folder, so a
+    # change there rebuilds the scraper; this one swaps the container only.
+    # Room: 1 GB of heap and its process's other memory stay under the 2.4 GB
+    # ceiling below with the meaning model's 900 MB (meaning.ts roomForModel).
+    command: ["node", "--max-old-space-size=1024", "dist/index.js"]
     # A ceiling on the scraper's memory (Oct 29, 2026): it grows after each
     # restart (about 900 MB, swap included, two hours after the 9:06 AM one),
     # and on Oct 28 it ran 18 hours without one until the server's memory and
-    # swap were full and the whole site slowed. Past 1.4 GB in memory plus
+    # swap were full and the whole site slowed. Past the ceiling in memory plus
     # 400 MB of swap it is stopped and Docker starts it again (restart:
     # unless-stopped), as a deploy would. The status file's scraper_process
     # block shows where its memory goes, to fix the growth itself (PLAN LR10).
-    mem_limit: 1400m
-    memswap_limit: 1800m
+    # 1.4 GB until Dec 6, 2026; 2.4 GB since, for the meaning model's process
+    # (apps/scraper/src/lib/meaning.ts: about 550 MB of its own and pages of its
+    # file, for a minute or two every 3 hours; not started with less than
+    # 900 MB to spare). The scraper's own heap: 1 GB since Dec 7 (command above;
+    # until then the Dockerfile's 604 MB).
+    mem_limit: 2400m
+    memswap_limit: 2800m
 
   web:
     build:

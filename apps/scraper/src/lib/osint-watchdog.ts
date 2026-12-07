@@ -60,6 +60,8 @@ interface OsintSourceEntry {
 export interface OsintWatchdog {
   /** Register an OSINT source so the watchdog can heartbeat it during quiet periods. */
   register: (sourceId: string, sourceName: string, sourceSlug: string) => void
+  /** Stop watching a source (a news feed the feed file took out, Dec 5, 2026): no more "alive but quiet" heartbeats for it */
+  unregister: (sourceId: string) => void
   /** Start the watchdog cron. Returns a cleanup function. */
   start: () => () => void
 }
@@ -74,6 +76,10 @@ export function createOsintWatchdog(redis: Redis): OsintWatchdog {
   function register(sourceId: string, sourceName: string, sourceSlug: string): void {
     registry.set(sourceId, { sourceId, sourceName, sourceSlug })
     log.debug({ sourceId, sourceName }, 'OSINT watchdog: source registered')
+  }
+
+  function unregister(sourceId: string): void {
+    if (registry.delete(sourceId)) log.debug({ sourceId }, 'OSINT watchdog: source no longer watched')
   }
 
   async function runCycle(): Promise<void> {
@@ -125,5 +131,5 @@ export function createOsintWatchdog(redis: Redis): OsintWatchdog {
     }
   }
 
-  return { register, start }
+  return { register, unregister, start }
 }

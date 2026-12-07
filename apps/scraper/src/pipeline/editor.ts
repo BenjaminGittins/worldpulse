@@ -34,6 +34,7 @@ import { repeatsTitle } from './text'
 import { placeFromText, mentionedCountries } from './geo'
 import { countryNameOf } from './world-countries'
 import { reindexLater } from './reindex'
+import { checkEditorAnswer } from './wikidata-towns'
 
 export const EDITOR_INTERVAL_MS = 15 * 60_000
 /**
@@ -340,6 +341,12 @@ export async function runEditorPass(now = new Date(), lookbackMs = LOOKBACK_MS, 
         const point = editorPlace(said)
         stats.places.push({ id: row.id, title: row.title.slice(0, 120), pinned: row.pinned ? row.location_name ?? '(pinned)' : null,
           said: said.slice(0, 80), point: point ? `${point.name ?? '?'} (${point.countryCode ?? '?'})` : null })
+      })
+      // A place the gazetteer can't pin, for the bigger town list ("Tismana, Romania"; wikidata-towns.ts, Dec 7, 2026:
+      // recording only, checked once a minute against the country's list)
+      batch.forEach((row, k) => {
+        const said = row.pinned === false ? places.get(k + 1) : undefined
+        if (said !== undefined && !editorPlace(said)) checkEditorAnswer({ id: row.id, title: row.title }, said)
       })
       // ...and, once PLACES_ON_MAP, a pin for each story without one where the answer is a place the gazetteer knows
       if (placesOnMap) {

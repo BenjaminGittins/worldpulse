@@ -86,6 +86,12 @@ const JOINED: Entry[] = [
   ['பிரிட்டன', 'United Kingdom'], ['இங்கிலாந்த', 'United Kingdom'], ['வங்கதேச', 'Bangladesh'], ['பங்களாதேஷ', 'Bangladesh'],
   ['யாழ்ப்பாண', 'Jaffna'], ['கொழும்ப', 'Colombo'], ['மலேசியா', 'Malaysia'], ['சிங்கப்பூர', 'Singapore'], ['காசா', 'Gaza'],
   ['ஆஸ்திரேலியா', 'Australia'], ['கனடா', 'Canada'], ['நேபாள', 'Nepal'],
+  // Tamil Nadu's towns (Dec 7, 2026 live read: nine of the 30 newest stories were Tamil, most with no pin;
+  // Tiruparankundram is the Madurai temple Modi visited)
+  ['திருப்பரங்குன்றம', 'Madurai'], ['திருச்சிராப்பள்ளி', 'Tiruchirappalli'], ['திருச்சி', 'Tiruchirappalli'],
+  ['திருநெல்வேலி', 'Tirunelveli'], ['நெல்லை', 'Tirunelveli'], ['தஞ்சாவூர', 'Thanjavur'], ['வேலூர', 'Vellore'],
+  ['திருப்பூர', 'Tiruppur'], ['தூத்துக்குடி', 'Tuticorin'], ['நாகர்கோவில', 'Nagercoil'],
+  ['திண்டுக்கல', 'Dindigul'], ['காஞ்சிபுரம', 'Kanchipuram'], ['கடலூர', 'Cuddalore'], ['திருவண்ணாமலை', 'Tiruvannamalai'],
   // Telugu
   ['భారత', 'India'], ['తెలంగాణ', 'Telangana'], ['ఆంధ్రప్రదేశ్', 'Andhra Pradesh'], ['హైదరాబాద్', 'Hyderabad'],
   ['విజయవాడ', 'Vijayawada'], ['విశాఖ', 'Visakhapatnam'], ['తిరుపతి', 'Tirupati'], ['వరంగల్', 'Warangal'], ['చెన్నై', 'Chennai'],

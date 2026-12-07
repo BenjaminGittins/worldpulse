@@ -364,6 +364,8 @@ export async function insertAndCorrelate(
       published_at:     signal.event_time ?? signal.created_at ?? new Date(),
       reliability_score: Number(signal.reliability_score ?? 0.5),
       tags:             Array.isArray(signal.tags) ? signal.tags : [],
+      // (the translated look, Dec 5, 2026: cross-language.ts)
+      language:         typeof signal.language === 'string' ? signal.language.trim() : null,
     }
 
     const tCorrelate = Date.now()

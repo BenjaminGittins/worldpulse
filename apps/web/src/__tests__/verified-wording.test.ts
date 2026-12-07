@@ -8,7 +8,7 @@ import { GET } from '../app/llms.txt/route'
 // onboarding and the sidebar said "when a second, independent outlet reports"
 
 const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
-const PLACES = ['app/how-we-count/page.tsx', 'app/help/page.tsx', 'app/llms.txt/route.ts', 'components/OnboardingModal.tsx', 'components/sidebar/RightSidebar.tsx']
+const PLACES = ['app/how-we-count/page.tsx', 'app/help/page.tsx', 'lib/llms-text.ts', 'components/OnboardingModal.tsx', 'components/sidebar/RightSidebar.tsx']
 
 describe('what "Verified" means, everywhere', () => {
   it('is two or more outlets and a 65% reliability score', () => {

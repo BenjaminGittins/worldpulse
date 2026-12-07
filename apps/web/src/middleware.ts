@@ -10,8 +10,11 @@ import type { NextRequest } from 'next/server'
 // this was the same class of leak fixed in next.config.mjs (Cycle 27).
 const isDev = process.env.NODE_ENV !== 'production'
 
-/** Sites whose players /cameras shows in frames (GET /api/v1/cameras embedUrl hosts) */
-const FRAME_SOURCES = 'https://embed.windy.com https://www.earthcam.com'
+/**
+ * Sites whose players the site shows in frames: the /cameras players (GET /api/v1/cameras embedUrl hosts), and
+ * YouTube's privacy-enhanced player for the map's live TV news channels (lib/map-tv.ts, Dec 7, 2026)
+ */
+const FRAME_SOURCES = 'https://embed.windy.com https://www.earthcam.com https://www.youtube-nocookie.com'
 
 function buildCspDirectives(): string {
   return [
@@ -33,6 +36,8 @@ function buildCspDirectives(): string {
       'https://*.maptiler.com',
       'https://fonts.openmaptiles.org',
       'https://gibs.earthdata.nasa.gov',
+      // NASA's picture catalogue, for a story's place before and after (lib/sat-before-after.ts, Dec 7, 2026)
+      'https://cmr.earthdata.nasa.gov',
       // the weather satellites' clouds (NOAA nowCOAST's map service, lib/map-clouds.ts)
       'https://nowcoast.noaa.gov',
       // Map layers that download from elsewhere: satellite positions (SATS).

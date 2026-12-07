@@ -43,6 +43,7 @@ import { secondReadBadge } from '@/lib/second-read'
 import { outletLine, type CountryStory } from '@/components/countries/CountryTopStories'
 import type { WeekRank } from '@/lib/week-rank'
 import { SatellitePasses } from './SatellitePasses'
+import { SatelliteBeforeAfter } from './SatelliteBeforeAfter'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -546,6 +547,8 @@ export function SignalDetailClient({ signal, related, initialPosts, postsTotal, 
                 />
                 {/* the next imaging satellites over a town or city (not a whole country's middle): Dec 1, 2026 */}
                 {passesAt && <SatellitePasses lat={passesAt.lat} lng={passesAt.lng} />}
+                {/* the same place before and after the story, from NASA's pictures: Dec 7, 2026 */}
+                {passesAt && <SatelliteBeforeAfter lat={passesAt.lat} lng={passesAt.lng} firstReported={signal.firstReported} />}
               </div>
             )}
 

@@ -151,6 +151,6 @@ describe('how readers find it', () => {
     expect(read('components/week/WeekView.tsx')).toContain('href="/under-reported"')
     expect(read('app/sitemap.ts')).toContain("{ path: '/under-reported'")
     expect(read('app/sitemap.ts')).toContain('`${SITE_URL}/under-reported/${w.name}`')
-    expect(read('app/llms.txt/route.ts')).toContain('(${SITE_URL}/under-reported)')
+    expect(read('lib/llms-text.ts')).toContain('(${SITE_URL}/under-reported)')   // llms.txt's text (Dec 7, 2026)
   })
 })

@@ -78,7 +78,9 @@ describe('the Dec 5 China sweep', () => {
   })
 
   it('brings China to 52 feeds: 46, Dao Insights, two China desks abroad counted as China, RTHK\'s two and Eastmoney', () => {
-    expect(NEWS_SOURCE_REGISTRY.filter(s => s.countryCode === 'CN')).toHaveLength(52)
+    // (and People's Daily's channels after them: china-people-daily-dec5.test.ts; 55 from Dec 6 with DW Chinese, cnBeta
+    // and Solidot: sources-sweep-dec6b.test.ts)
+    expect(NEWS_SOURCE_REGISTRY.filter(s => s.countryCode === 'CN' && !s.headlinesFromPages)).toHaveLength(55)
   })
 
   // Devon, 3:45 PM: "Both" (the headline reader, and China desks abroad counted as China, as NYT Chinese)

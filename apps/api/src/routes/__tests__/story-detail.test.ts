@@ -78,7 +78,10 @@ describe('GET /api/v1/stories/:id', () => {
     expect(h.sql).not.toMatch(/original_urls\[1\]/)
     expect(h.sql).toMatch(/array_agg\(host ORDER BY host\)/)
     // the story and its window go to Postgres as bindings, twice each scope
-    expect(h.bindings).toEqual([STORY, STORY, STORY, STORY, 10, 40, SIGNAL])
+    expect(h.bindings.slice(0, 4)).toEqual([STORY, STORY, STORY, STORY])
+    // then the event-template pattern its headline's order reads (leadOrderSql), and the first and latest reports
+    expect(String(h.bindings[4])).toMatch(/^\^\(Public statement\|/)
+    expect(h.bindings.slice(5)).toEqual([10, 40, SIGNAL])
   })
 
   it("counts the outlets of the story's last two days, and gives its whole life's count beside them (Oct 20, 2026)", async () => {
@@ -122,6 +125,18 @@ describe('GET /api/v1/stories/:id', () => {
     // no country (or a stray code): no local outlets, the countries still counted
     h.rows = [member({ story_country: 'Poland' })]
     expect((await get(SIGNAL)).json().data).toMatchObject({ country: null, outletCountries: 2, localOutlets: 0, localOutletNames: [] })
+  })
+
+  it("gives the story's headline as the story list does: in English when one of its reports is (Dec 5, 2026)", async () => {
+    h.rows = [member({ lead_id: '33333333-3333-4333-8333-333333333333', lead_title: 'US Army executes Fort Hood shooter Nidal Hasan by firing squad' })]
+    expect((await get(SIGNAL)).json().data.lead).toEqual({ id: '33333333-3333-4333-8333-333333333333', title: 'US Army executes Fort Hood shooter Nidal Hasan by firing squad' })
+    // read from its last two days, in the list's order: English, its most common language, then the recent
+    expect(h.sql).toMatch(/lead AS \(/)
+    expect(h.sql).toMatch(/WHERE r\.created_at >= n\.t - INTERVAL '48 hours'/)
+    expect(h.sql).toContain("(r.language = 'en') DESC")
+    expect(h.sql.indexOf("(r.language = 'en') DESC")).toBeLessThan(h.sql.indexOf("(r.created_at >= n.t - INTERVAL '6 hours') DESC"))
+    h.rows = [member({})]
+    expect((await get(SIGNAL)).json().data.lead).toBeNull()
   })
 
   it('answers 404 for a story with no reports, and 400 for a malformed id', async () => {

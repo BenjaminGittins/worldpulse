@@ -19,18 +19,18 @@ const API = process.env.NEXT_PUBLIC_API_URL || 'https://api.world-pulse.io'
 export const SHARE_PAGES = ['story', 'country', 'entity', 'entities', 'under-reported', 'week', 'day', 'map', 'other'] as const
 export type SharePage = (typeof SHARE_PAGES)[number]
 
-/** What the map counts (the API's MAP_EVENTS): visit, dot and tilt once a visit, the rest every time */
-export const MAP_EVENTS = ['visit', 'dot', 'dots', 'story', 'crisis', 'tilt', 'sat', 'follow', 'follow-sat'] as const
+/** What the map counts (the API's MAP_EVENTS): visit, dot and tilt once a visit, the rest every time; tv: a live news stream played */
+export const MAP_EVENTS = ['visit', 'dot', 'dots', 'story', 'crisis', 'tilt', 'sat', 'follow', 'follow-sat', 'tv'] as const
 export type MapEvent = (typeof MAP_EVENTS)[number]
 
-/** What a story's page counts (the API's STORY_EVENTS): its satellite passes opened */
-export const STORY_EVENTS = ['passes'] as const
+/** What a story's page counts (the API's STORY_EVENTS): its satellite passes opened; its before-and-after pictures opened */
+export const STORY_EVENTS = ['passes', 'sat-compare'] as const
 export type StoryEvent = (typeof STORY_EVENTS)[number]
 
 /** The map's layers that aren't lib/map-overlays.ts's, by their share-link keys */
 const BASE_LAYERS = [
   'wind', 'heat', 'timeline', 'adsb', 'ships', 'cameras', 'naval', 'carriers', 'threats', 'jamming', 'hazards', 'sat',
-  'country-risk', 'conflict', 'commodities', 'economy', 'price-moves', 'travel', 'under-reported', 'clouds',
+  'country-risk', 'conflict', 'commodities', 'economy', 'price-moves', 'travel', 'under-reported', 'clouds', 'tv',
 ] as const satisfies readonly LayerKey[]
 /** Every map layer, by its share-link key (the API's MAP_LAYERS lists the same: the counts test checks) */
 export const MAP_LAYERS: readonly LayerKey[] = [...BASE_LAYERS, ...OVERLAY_KEYS]

@@ -197,6 +197,37 @@ async function build(): Promise<FastifyInstance> {
         },
       }
     }
+    // a story whose page gives its headline (Dec 5, 2026, evening: the story list's lead, not its first English report)
+    if (id === 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee') {
+      return {
+        success: true,
+        data: {
+          storyId: id, size: 2, outlets: 2, outletsAll: 2, verifiedAt: '2026-12-02T12:08:00.000Z', country: 'US', languages: ['en'],
+          lead: { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', title: 'US Army executes Fort Hood shooter Nidal Hasan by firing squad' },
+          outletNames: ['independent.co.uk', 'thedailystar.net'],
+          signals: [
+            { id, title: 'How Donald Trump and Pete Hegseth derailed Fort Hood shooter Nidal Hasan’s firing squad execution', status: 'verified', outlet: 'independent.co.uk', url: 'https://www.independent.co.uk/a', createdAt: '2026-12-02T11:44:00.000Z', language: 'en' },
+            { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', title: 'US Army executes Fort Hood shooter Nidal Hasan by firing squad', status: 'verified', outlet: 'thedailystar.net', url: 'https://www.thedailystar.net/b', createdAt: '2026-12-05T22:42:00.000Z', language: 'en' },
+          ],
+        },
+      }
+    }
+    // a story told first in Spanish (Dec 5, 2026: headlined in English when one of its reports is)
+    if (id === '88888888-8888-4888-8888-888888888888') {
+      return {
+        success: true,
+        data: {
+          storyId: id, size: 3, outlets: 3, outletsAll: 3, verifiedAt: '2026-12-05T04:08:00.000Z', country: 'CN', languages: ['es', 'en', 'fr'],
+          firstReportAt: '2026-12-05T03:22:00.000Z', latestReportAt: '2026-12-05T07:06:00.000Z',
+          outletNames: ['bbc.co.uk', 'crhoy.com', 'sudouest.fr'],
+          signals: [
+            { id, title: 'Incendio en un túnel deja 22 muertos en el este de China', status: 'verified', outlet: 'crhoy.com', url: 'https://crhoy.com/a', createdAt: '2026-12-05T03:22:00.000Z', language: 'es' },
+            { id: '99999999-9999-4999-8999-999999999999', title: 'Highway tunnel fire in China kills 26, state media reports', status: 'verified', outlet: 'bbc.co.uk', url: 'https://www.bbc.co.uk/b', createdAt: '2026-12-05T07:06:00.000Z', language: 'en' },
+            { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'Chine : l’incendie d’un camion dans un tunnel autoroutier fait 26 morts', status: 'verified', outlet: 'sudouest.fr', url: 'https://www.sudouest.fr/c', createdAt: '2026-12-05T07:18:00.000Z', language: 'fr' },
+          ],
+        },
+      }
+    }
     if (id !== STORY.leadId) return reply.code(404).send({ success: false, code: 'NOT_FOUND', error: 'Story not found' })
     return {
       success: true,
@@ -874,6 +905,22 @@ describe('MCP server', () => {
     expect(missing).toMatchObject({ isError: true, content: [{ type: 'text', text: 'No story or report with that id' }] })
     const bad = await call(app, 'story', { id: 'not-an-id' })
     expect(bad.isError).toBe(true)
+  })
+
+  it('story is headlined by its first report in English, its reports in order (Dec 5, 2026)', async () => {
+    const app = await build()
+    const r = await call(app, 'story', { id: '88888888-8888-4888-8888-888888888888' })
+    expect(r.content[0].text.split('\n')[0]).toBe('Highway tunnel fire in China kills 26, state media reports')
+    expect(r.content[0].text).toContain('Page: https://world-pulse.io/signals/99999999-9999-4999-8999-999999999999')
+    expect(r.structuredContent.items.map((i: { title: string }) => i.title)[0]).toBe('Incendio en un túnel deja 22 muertos en el este de China')
+  })
+
+  it("story is headlined as the story list headlines it, when the story's page gives that (Dec 5, 2026, evening)", async () => {
+    const app = await build()
+    const r = await call(app, 'story', { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' })
+    expect(r.content[0].text.split('\n')[0]).toBe('US Army executes Fort Hood shooter Nidal Hasan by firing squad')
+    expect(r.content[0].text).toContain('Page: https://world-pulse.io/signals/ffffffff-ffff-4fff-8fff-ffffffffffff')
+    expect(r.structuredContent.url).toBe('https://world-pulse.io/signals/ffffffff-ffff-4fff-8fff-ffffffffffff')
   })
 
   it("says where a story's outlets are from: how many countries, and the story's own country's (Nov 8, 2026)", async () => {

@@ -287,6 +287,32 @@ describe('OsintWatchdog — cleanup', () => {
   })
 })
 
+describe('OsintWatchdog — unregister (the feed file, Dec 5, 2026)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('a source no longer watched gets no "alive but quiet" heartbeat', async () => {
+    mockHget.mockResolvedValue(agoIso(10 * MIN))
+
+    const watchdog = createOsintWatchdog(mockRedis)
+    watchdog.register(SOURCE.id, SOURCE.name, SOURCE.slug)
+    watchdog.register('gdelt', 'GDELT 2.0 Events', 'gdelt')
+    watchdog.unregister(SOURCE.id)
+    watchdog.unregister('never-registered')
+
+    vi.useFakeTimers()
+    const stop = watchdog.start()
+    await vi.advanceTimersByTimeAsync(4 * MIN + 100)
+    stop()
+    vi.useRealTimers()
+
+    const ids = recordPollHeartbeatMock.mock.calls.map(c => c[0])
+    expect(ids).toContain('gdelt')
+    expect(ids).not.toContain(SOURCE.id)
+  })
+})
+
 describe('OsintWatchdog — OSINT registry completeness', () => {
   it('registry covers all 29 OSINT source slugs', () => {
     // These slugs must match the sourceId values passed to insertAndCorrelate

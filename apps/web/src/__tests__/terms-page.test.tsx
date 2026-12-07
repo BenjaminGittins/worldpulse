@@ -24,7 +24,7 @@ describe('the terms of use', () => {
   })
 
   it('say what llms.txt says about using the data', () => {
-    const llms = readFileSync(join(__dirname, '..', 'app', 'llms.txt', 'route.ts'), 'utf8')
+    const llms = readFileSync(join(__dirname, '..', 'lib', 'llms-text.ts'), 'utf8')   // llms.txt's text (Dec 7, 2026)
     expect(llms).toContain('Personal, research, education and non-profit use of the hosted API is free, with a link back to world-pulse.io.')
     expect(html).toContain('Personal, research, education and non-profit use is free, with a link back to world-pulse.io.')
     expect(llms).toContain('Reselling or redistributing the data needs a data license')

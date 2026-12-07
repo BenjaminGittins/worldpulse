@@ -38,7 +38,13 @@
       "app-pk",
       "kna-ke",
       "aim-mz",
-      "bernama"
+      "bernama",
+      "uni-urdu",
+      "app-urdu",
+      "xinhua-politics",
+      "xinhua-world",
+      "xinhua-en-china",
+      "xinhua-en-world"
     ],
     "international": [
       "bbc-world",
@@ -81,7 +87,11 @@
       "tibetan-review",
       "tibet-times",
       "uyghur-times",
-      "euronews-fa"
+      "euronews-fa",
+      "dw-chinese",
+      "bbc-top",
+      "bbc-uk",
+      "euronews-all"
     ],
     "local": [
       "wanted-in-rome",
@@ -134,7 +144,35 @@
       "sootoday",
       "baytoday",
       "onfr",
-      "ichongqing"
+      "ichongqing",
+      "kashmir-uzma",
+      "etv-bharat-hi-up",
+      "etv-bharat-hi-bihar",
+      "etv-bharat-bengali",
+      "etv-bharat-gujarati",
+      "amrit-vichar",
+      "dainik-navajyoti",
+      "ibc24",
+      "swadesh",
+      "khabar-lahariya",
+      "avadhnama",
+      "gujaratmitra",
+      "harian-jogja",
+      "fajar",
+      "kaltim-post",
+      "waspada",
+      "kivu-times",
+      "khyber-news",
+      "balochistan-post",
+      "cebu-daily-news",
+      "panay-news",
+      "mindanao-times",
+      "brigada-news",
+      "o-tempo",
+      "tribuna-do-norte",
+      "star-of-mysore",
+      "dzwww-news",
+      "cnhubei-news"
     ],
     "specialist": [
       "nikkei-asia",
@@ -266,13 +304,28 @@
       "weiquanwang",
       "cyzone",
       "zqrb",
-      "dao-insights"
+      "dao-insights",
+      "addis-fortune",
+      "down-to-earth-hindi",
+      "mongabay-hindi",
+      "amwal-alghad",
+      "eco-news-rdc",
+      "propakistani",
+      "down-to-earth-en",
+      "mongabay-india",
+      "livelaw",
+      "bar-and-bench",
+      "stdaily",
+      "bloomberg-politics",
+      "bloomberg-technology"
     ],
     "aggregator": [
       "allafrica",
       "yahoo-news-world",
       "eurasia-review",
-      "eastmoney"
+      "eastmoney",
+      "cnbeta",
+      "solidot"
     ],
     "official": [
       "un-news",
@@ -300,7 +353,43 @@
       "sknis-kn",
       "cta-tibet",
       "elysee",
-      "pm-canada"
+      "pm-canada",
+      "agencia-senado",
+      "mfa-briefings-zh",
+      "mfa-news-zh",
+      "mfa-leaders-zh",
+      "mfa-briefings-en",
+      "mfa-news-en",
+      "mfa-leaders-en",
+      "tao-news",
+      "tao-briefings",
+      "mem-news",
+      "nbs-releases",
+      "ndrc-news",
+      "caac-news",
+      "mwr-news",
+      "npc-news",
+      "mee-news",
+      "mee-releases",
+      "mof-news",
+      "moe-news",
+      "mot-news",
+      "most-news",
+      "mct-news",
+      "cma-news",
+      "cma-regions",
+      "idcpc-news",
+      "mod-briefings",
+      "mod-releases",
+      "mod-spokesperson",
+      "mod-midmonth",
+      "mod-en-news",
+      "mod-en-world",
+      "mod-en-press",
+      "sasac-news",
+      "cac-news",
+      "spc-news",
+      "forestry-news"
     ]
   },
   "state": [
@@ -330,7 +419,9 @@
     "voa-chinese": "US",
     "cna-tw-mainland": "TW",
     "rthk-en-china": "HK",
-    "rthk-zh-china": "HK"
+    "rthk-zh-china": "HK",
+    "dw-chinese": "DE",
+    "guardian-us-news": "GB"
   },
   "names": {
     "bbc-world": "BBC",
@@ -426,7 +517,101 @@
     "islands-business-nauru": "Islands Business",
     "nice-matin-monaco-mc": "Nice-Matin",
     "rthk-en-china": "RTHK",
-    "rthk-zh-china": "RTHK"
+    "rthk-zh-china": "RTHK",
+    "people-gd": "People's Daily",
+    "people-sd": "People's Daily",
+    "people-js": "People's Daily",
+    "people-sc": "People's Daily",
+    "people-he": "People's Daily",
+    "people-hn": "People's Daily",
+    "people-zj": "People's Daily",
+    "people-ah": "People's Daily",
+    "people-hb": "People's Daily",
+    "people-gx": "People's Daily",
+    "people-yn": "People's Daily",
+    "people-jx": "People's Daily",
+    "people-sn": "People's Daily",
+    "people-gz": "People's Daily",
+    "people-sx": "People's Daily",
+    "people-hlj": "People's Daily",
+    "people-xj": "People's Daily",
+    "people-xz": "People's Daily",
+    "people-gs": "People's Daily",
+    "people-nm": "People's Daily",
+    "people-military": "People's Daily",
+    "etv-bharat-urdu": "ETV Bharat",
+    "etv-bharat-hi-up": "ETV Bharat",
+    "etv-bharat-hi-bihar": "ETV Bharat",
+    "etv-bharat-bengali": "ETV Bharat",
+    "etv-bharat-gujarati": "ETV Bharat",
+    "fana-om": "Fana Media Corporation",
+    "fana-ti": "Fana Media Corporation",
+    "fana-aa": "Fana Media Corporation",
+    "dw-chinese": "DW",
+    "people-politics": "People's Daily",
+    "people-world": "People's Daily",
+    "people-finance": "People's Daily",
+    "people-society": "People's Daily",
+    "nyt-politics": "The New York Times",
+    "nyt-us": "The New York Times",
+    "guardian-us-news": "The Guardian",
+    "guardian-uk-news": "The Guardian",
+    "bbc-top": "BBC",
+    "bbc-uk": "BBC",
+    "guardian-environment": "The Guardian",
+    "euronews-all": "Euronews",
+    "bloomberg-politics": "Bloomberg",
+    "bloomberg-technology": "Bloomberg",
+    "mfa-briefings-zh": "China's Ministry of Foreign Affairs",
+    "mfa-news-zh": "China's Ministry of Foreign Affairs",
+    "mfa-leaders-zh": "China's Ministry of Foreign Affairs",
+    "mfa-briefings-en": "China's Ministry of Foreign Affairs",
+    "mfa-news-en": "China's Ministry of Foreign Affairs",
+    "mfa-leaders-en": "China's Ministry of Foreign Affairs",
+    "tao-news": "Taiwan Affairs Office",
+    "tao-briefings": "Taiwan Affairs Office",
+    "mem-news": "Ministry of Emergency Management",
+    "nbs-releases": "National Bureau of Statistics of China",
+    "ndrc-news": "National Development and Reform Commission",
+    "caac-news": "Civil Aviation Administration of China",
+    "mwr-news": "Ministry of Water Resources",
+    "npc-news": "National People's Congress",
+    "mee-news": "Ministry of Ecology and Environment",
+    "mee-releases": "Ministry of Ecology and Environment",
+    "mof-news": "China's Ministry of Finance",
+    "moe-news": "China's Ministry of Education",
+    "mot-news": "China's Ministry of Transport",
+    "most-news": "China's Ministry of Science and Technology",
+    "mct-news": "Ministry of Culture and Tourism",
+    "cma-news": "China Meteorological Administration",
+    "cma-regions": "China Meteorological Administration",
+    "idcpc-news": "CPC International Department",
+    "mod-briefings": "China's Ministry of National Defense",
+    "mod-releases": "China's Ministry of National Defense",
+    "mod-spokesperson": "China's Ministry of National Defense",
+    "mod-midmonth": "China's Ministry of National Defense",
+    "mod-en-news": "China's Ministry of National Defense",
+    "mod-en-world": "China's Ministry of National Defense",
+    "mod-en-press": "China's Ministry of National Defense",
+    "sasac-news": "SASAC",
+    "cac-news": "Cyberspace Administration of China",
+    "spc-news": "Supreme People's Court",
+    "forestry-news": "National Forestry and Grassland Administration",
+    "chinadaily-china": "China Daily",
+    "chinadaily-world": "China Daily",
+    "chinadaily-business": "China Daily",
+    "xinhua-politics": "Xinhua",
+    "xinhua-world": "Xinhua",
+    "xinhua-en-china": "Xinhua",
+    "xinhua-en-world": "Xinhua",
+    "qstheory": "Qiushi",
+    "81cn-news": "China Military Online",
+    "dzwww-news": "Dazhong",
+    "cnhubei-news": "Jingchu",
+    "workercn": "Workers' Daily",
+    "ce-news": "China Economic Net",
+    "cyol-news": "China Youth Daily",
+    "legaldaily": "Legal Daily"
   },
   "hosts": {
     "regierung-li": [
@@ -565,6 +750,141 @@
     ],
     "rthk-zh-china": [
       "rthk.hk"
+    ],
+    "people-gd": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-sd": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-js": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-sc": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-he": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-hn": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-zj": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-ah": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-hb": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-gx": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-yn": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-jx": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-sn": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-gz": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-sx": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-hlj": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-xj": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-xz": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-gs": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-nm": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-military": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "dw-chinese": [
+      "dw.com"
+    ],
+    "people-politics": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-world": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-finance": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "people-society": [
+      "people.com.cn",
+      "people.cn"
+    ],
+    "nyt-politics": [
+      "nytimes.com"
+    ],
+    "nyt-us": [
+      "nytimes.com"
+    ],
+    "bbc-top": [
+      "bbc.co.uk",
+      "bbc.com"
+    ],
+    "bbc-uk": [
+      "bbc.co.uk",
+      "bbc.com"
+    ],
+    "bloomberg-politics": [
+      "bloomberg.com"
+    ],
+    "bloomberg-technology": [
+      "bloomberg.com"
+    ],
+    "xinhua-politics": [
+      "news.cn"
+    ],
+    "xinhua-world": [
+      "news.cn"
+    ],
+    "xinhua-en-china": [
+      "news.cn"
+    ],
+    "xinhua-en-world": [
+      "news.cn"
     ]
   },
   "host_kind": {
